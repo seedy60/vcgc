@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Ukloni račun
+no-users-to-remove = Nema računa dostupnih za uklanjanje.
+remove-account-unavailable = Račun igrača { $player } nije dostupan za uklanjanje.
+remove-account-failed = Račun igrača { $player } nije moguće ukloniti.
+confirm-remove-account = Trajno izbrisati račun igrača { $player } i sve povezane podatke? Ovo se ne može poništiti.
+account-removed = Račun igrača { $player } i svi povezani podaci su uklonjeni.
+your-account-was-removed = Vlasnik poslužitelja uklonio je vaš račun.
+
+# Force email verification (admins)
+force-verify-account = Prisilno potvrdi račun
+no-unverified-accounts = Nema računa s nepotvrđenom e-mail adresom.
+confirm-force-verify = Označiti e-mail adresu igrača { $player } kao potvrđenu bez koda? Račun će se moći prijaviti čak i ako potvrdni e-mail nikad nije stigao.
+account-force-verified = E-mail adresa igrača { $player } označena je kao potvrđena.
+force-verify-unavailable = Račun igrača { $player } ne može se prisilno potvrditi.
+force-verify-failed = Račun igrača { $player } nije moguće prisilno potvrditi.

@@ -381,3 +381,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Usuń konto
+no-users-to-remove = Brak kont do usunięcia.
+remove-account-unavailable = Konto gracza { $player } nie może zostać usunięte.
+remove-account-failed = Nie udało się usunąć konta gracza { $player }.
+confirm-remove-account = Trwale usunąć konto gracza { $player } i wszystkie powiązane dane? Tej operacji nie można cofnąć.
+account-removed = Konto gracza { $player } i wszystkie powiązane dane zostały usunięte.
+your-account-was-removed = Twoje konto zostało usunięte przez właściciela serwera.
+
+# Force email verification (admins)
+force-verify-account = Wymuś weryfikację konta
+no-unverified-accounts = Brak kont z niezweryfikowanym adresem e-mail.
+confirm-force-verify = Oznaczyć adres e-mail gracza { $player } jako zweryfikowany bez kodu? Konto będzie mogło się zalogować, nawet jeśli e-mail weryfikacyjny nigdy nie dotarł.
+account-force-verified = Adres e-mail gracza { $player } został oznaczony jako zweryfikowany.
+force-verify-unavailable = Konta gracza { $player } nie można wymuszenie zweryfikować.
+force-verify-failed = Nie udało się wymusić weryfikacji konta gracza { $player }.

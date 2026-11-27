@@ -406,3 +406,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Elimină contul
+no-users-to-remove = Nu există conturi disponibile pentru eliminare.
+remove-account-unavailable = Contul { $player } nu este disponibil pentru eliminare.
+remove-account-failed = Contul { $player } nu a putut fi eliminat.
+confirm-remove-account = Ștergeți definitiv contul { $player } și toate datele asociate? Această acțiune nu poate fi anulată.
+account-removed = Contul { $player } și toate datele asociate au fost eliminate.
+your-account-was-removed = Contul tău a fost eliminat de proprietarul serverului.
+
+# Force email verification (admins)
+force-verify-account = Forțează verificarea contului
+no-unverified-accounts = Nu există conturi cu adrese de e-mail neverificate.
+confirm-force-verify = Marcați adresa de e-mail a contului { $player } ca verificată fără cod? Contul va putea să se autentifice chiar dacă e-mailul de verificare nu a ajuns niciodată.
+account-force-verified = Adresa de e-mail a contului { $player } a fost marcată ca verificată.
+force-verify-unavailable = Contul { $player } nu poate fi verificat forțat.
+force-verify-failed = Contul { $player } nu a putut fi verificat forțat.

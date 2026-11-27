@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Видалити обліковий запис
+no-users-to-remove = Немає облікових записів для видалення.
+remove-account-unavailable = Обліковий запис { $player } недоступний для видалення.
+remove-account-failed = Не вдалося видалити обліковий запис { $player }.
+confirm-remove-account = Назавжди видалити обліковий запис { $player } і всі пов’язані дані? Цю дію неможливо скасувати.
+account-removed = Обліковий запис { $player } і всі пов’язані дані видалено.
+your-account-was-removed = Ваш обліковий запис видалено власником сервера.
+
+# Force email verification (admins)
+force-verify-account = Примусово підтвердити обліковий запис
+no-unverified-accounts = Немає облікових записів із непідтвердженою електронною поштою.
+confirm-force-verify = Позначити електронну адресу { $player } як підтверджену без коду? Обліковий запис зможе увійти, навіть якщо лист із підтвердженням так і не надійшов.
+account-force-verified = Електронну адресу { $player } позначено як підтверджену.
+force-verify-unavailable = Обліковий запис { $player } не можна підтвердити примусово.
+force-verify-failed = Не вдалося примусово підтвердити обліковий запис { $player }.

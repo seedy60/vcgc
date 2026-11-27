@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Hesabı Kaldır
+no-users-to-remove = Kaldırılacak hesap yok.
+remove-account-unavailable = { $player } hesabı kaldırılamıyor.
+remove-account-failed = { $player } hesabı kaldırılamadı.
+confirm-remove-account = { $player } hesabını ve ilgili tüm verileri kalıcı olarak silmek istiyor musunuz? Bu işlem geri alınamaz.
+account-removed = { $player } hesabı ve ilgili tüm veriler kaldırıldı.
+your-account-was-removed = Hesabınız sunucu sahibi tarafından kaldırıldı.
+
+# Force email verification (admins)
+force-verify-account = Hesabı Zorla Doğrula
+no-unverified-accounts = E-posta adresi doğrulanmamış hesap yok.
+confirm-force-verify = { $player } hesabının e-posta adresi kod olmadan doğrulanmış sayılsın mı? Doğrulama e-postası hiç gelmese bile hesap giriş yapabilecek.
+account-force-verified = { $player } hesabının e-posta adresi doğrulanmış olarak işaretlendi.
+force-verify-unavailable = { $player } hesabı zorla doğrulanamıyor.
+force-verify-failed = { $player } hesabı zorla doğrulanamadı.

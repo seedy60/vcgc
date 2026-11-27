@@ -390,3 +390,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = ลบบัญชี
+no-users-to-remove = ไม่มีบัญชีให้ลบ
+remove-account-unavailable = ไม่สามารถลบบัญชีของ { $player } ได้
+remove-account-failed = ไม่สามารถลบบัญชีของ { $player } ได้
+confirm-remove-account = ลบบัญชีของ { $player } และข้อมูลที่เกี่ยวข้องทั้งหมดอย่างถาวรหรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้
+account-removed = ลบบัญชีของ { $player } และข้อมูลที่เกี่ยวข้องทั้งหมดแล้ว
+your-account-was-removed = เจ้าของเซิร์ฟเวอร์ได้ลบบัญชีของคุณแล้ว
+
+# Force email verification (admins)
+force-verify-account = บังคับยืนยันบัญชี
+no-unverified-accounts = ไม่มีบัญชีที่ที่อยู่อีเมลยังไม่ได้รับการยืนยัน
+confirm-force-verify = ทำเครื่องหมายที่อยู่อีเมลของ { $player } ว่ายืนยันแล้วโดยไม่ต้องใช้รหัสหรือไม่? บัญชีจะเข้าสู่ระบบได้แม้อีเมลยืนยันไม่เคยมาถึง
+account-force-verified = ทำเครื่องหมายที่อยู่อีเมลของ { $player } ว่ายืนยันแล้ว
+force-verify-unavailable = ไม่สามารถบังคับยืนยันบัญชีของ { $player } ได้
+force-verify-failed = ไม่สามารถบังคับยืนยันบัญชีของ { $player } ได้

@@ -333,3 +333,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = 删除账户
+no-users-to-remove = 没有可删除的账户。
+remove-account-unavailable = 无法删除 { $player } 的账户。
+remove-account-failed = 无法删除 { $player } 的账户。
+confirm-remove-account = 永久删除 { $player } 的账户及所有相关数据？此操作无法撤销。
+account-removed = 已删除 { $player } 的账户及所有相关数据。
+your-account-was-removed = 服务器所有者已删除您的账户。
+
+# Force email verification (admins)
+force-verify-account = 强制验证账户
+no-unverified-accounts = 没有电子邮件地址未验证的账户。
+confirm-force-verify = 在无需验证码的情况下将 { $player } 的电子邮件地址标记为已验证？即使验证邮件从未送达，该账户也将能够登录。
+account-force-verified = 已将 { $player } 的电子邮件地址标记为已验证。
+force-verify-unavailable = 无法强制验证 { $player } 的账户。
+force-verify-failed = 无法强制验证 { $player } 的账户。

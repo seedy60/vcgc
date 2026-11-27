@@ -57,6 +57,7 @@ class DummyDB:
         self.updated: list[tuple[str, str, str]] = []
         self.pending = []
         self.non_admins = ["newbie", "trouble"]
+        self.unverified = []
 
     def update_user_trust(self, username, trust_level, approved):
         self.updated.append((username, trust_level, approved))
@@ -76,6 +77,42 @@ class DummyDB:
 
     def delete_user(self, username):
         self.updated.append((username, "deleted", False))
+        return True
+
+    def get_all_users(self):
+        return [
+            SimpleNamespace(username=u, trust_level=TrustLevel.USER, approved=False)
+            for u in self.non_admins
+        ]
+
+    def get_user(self, username):
+        if username in self.non_admins:
+            return SimpleNamespace(
+                username=username,
+                trust_level=TrustLevel.USER,
+                email=f"{username}@example.com",
+                email_verified=username not in self.unverified,
+                approved=False,
+            )
+        return None
+
+    def get_unverified_users(self, exclude_banned=True):
+        return [
+            SimpleNamespace(
+                username=name,
+                email=f"{name}@example.com",
+                email_verified=False,
+                approved=False,
+            )
+            for name in self.unverified
+        ]
+
+    def mark_email_verified(self, username):
+        self.updated.append((username, "email_verified", True))
+        return True
+
+    def delete_user_completely(self, username):
+        self.updated.append((username, "removed", False))
         return True
 
     def update_user_trust_level(self, username, trust_level):
@@ -173,3 +210,103 @@ def test_show_leaderboard_types_menu_with_data(server):
     server._show_leaderboard_types_menu(user, "fake")
 
     assert user.menus[-1] == "leaderboard_types_menu"
+
+
+@pytest.mark.asyncio
+async def test_handle_admin_menu_routes_remove_account(server, monkeypatch):
+    owner = DummyUser("owner", trust=TrustLevel.SERVER_OWNER)
+    calls = []
+    monkeypatch.setattr(server, "_show_remove_account_menu", lambda u: calls.append(u.username))
+
+    await server._handle_admin_menu_selection(owner, "remove_account")
+
+    assert calls == ["owner"]
+
+
+def test_show_remove_account_menu_lists_other_accounts(server):
+    owner = DummyUser("owner", trust=TrustLevel.SERVER_OWNER)
+    server._db.non_admins = ["trouble", "newbie"]
+    server._users = {"owner": owner}
+
+    server._show_remove_account_menu(owner)
+
+    assert owner.menus[-1] == "remove_account_menu"
+
+
+@pytest.mark.asyncio
+async def test_remove_account_deletes_data_and_disconnects_target(server):
+    owner = DummyUser("owner", trust=TrustLevel.SERVER_OWNER)
+    target = DummyUser("trouble", trust=TrustLevel.USER)
+    server._users = {"owner": owner, "trouble": target}
+    server._db.non_admins = ["trouble"]
+
+    await server._remove_account(owner, "trouble")
+
+    assert ("trouble", "removed", False) in server._db.updated
+    assert ("account-removed", {"player": "trouble"}) in owner.spoken
+    assert target.sent[-1]["type"] == "disconnect"
+    assert target.sent[-1]["return_to_login"] is True
+
+
+@pytest.mark.asyncio
+async def test_remove_account_rejects_self(server):
+    owner = DummyUser("owner", trust=TrustLevel.SERVER_OWNER)
+    server._users = {"owner": owner}
+    server._db.non_admins = ["trouble"]
+
+    await server._remove_account(owner, "owner")
+
+    assert not any(entry[1] == "removed" for entry in server._db.updated)
+    assert ("remove-account-unavailable", {"player": "owner"}) in owner.spoken
+
+
+@pytest.mark.asyncio
+async def test_remove_account_confirmation_calls_removal(server, monkeypatch):
+    owner = DummyUser("owner", trust=TrustLevel.SERVER_OWNER)
+    removed = []
+
+    async def fake_remove(user, username):
+        removed.append((user.username, username))
+
+    monkeypatch.setattr(server, "_remove_account", fake_remove)
+
+    await server._handle_remove_account_confirm_selection(
+        owner, "yes", {"target_username": "trouble"}
+    )
+
+    assert removed == [("owner", "trouble")]
+
+
+def test_show_force_verify_menu_lists_unverified(server):
+    admin = DummyUser("admin", trust=TrustLevel.ADMIN)
+    server._db.unverified = ["newbie"]
+    server._users = {"admin": admin}
+
+    server._show_force_verify_menu(admin)
+
+    assert admin.menus[-1] == "force_verify_menu"
+
+
+@pytest.mark.asyncio
+async def test_force_verify_marks_email_verified(server):
+    admin = DummyUser("admin", trust=TrustLevel.ADMIN)
+    server._db.non_admins = ["newbie"]
+    server._db.unverified = ["newbie"]
+
+    await server._force_verify_account(admin, "newbie")
+
+    assert ("newbie", "email_verified", True) in server._db.updated
+    assert ("account-force-verified", {"player": "newbie"}) in admin.spoken
+    assert admin.sounds[-1] == "accountapprove.ogg"
+
+
+@pytest.mark.asyncio
+async def test_force_verify_rejects_already_verified_account(server):
+    admin = DummyUser("admin", trust=TrustLevel.ADMIN)
+    server._db.non_admins = ["newbie"]
+    server._db.unverified = []
+
+    await server._force_verify_account(admin, "newbie")
+
+    assert not any(entry[1] == "email_verified" for entry in server._db.updated)
+    assert ("force-verify-unavailable", {"player": "newbie"}) in admin.spoken

@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Xóa tài khoản
+no-users-to-remove = Không có tài khoản nào để xóa.
+remove-account-unavailable = Không thể xóa tài khoản của { $player }.
+remove-account-failed = Không xóa được tài khoản của { $player }.
+confirm-remove-account = Xóa vĩnh viễn tài khoản của { $player } và mọi dữ liệu liên quan? Không thể hoàn tác thao tác này.
+account-removed = Đã xóa tài khoản của { $player } và mọi dữ liệu liên quan.
+your-account-was-removed = Tài khoản của bạn đã bị chủ máy chủ xóa.
+
+# Force email verification (admins)
+force-verify-account = Buộc xác minh tài khoản
+no-unverified-accounts = Không có tài khoản nào có địa chỉ email chưa xác minh.
+confirm-force-verify = Đánh dấu địa chỉ email của { $player } là đã xác minh mà không cần mã? Tài khoản sẽ có thể đăng nhập ngay cả khi email xác minh không bao giờ đến.
+account-force-verified = Địa chỉ email của { $player } đã được đánh dấu là đã xác minh.
+force-verify-unavailable = Không thể buộc xác minh tài khoản của { $player }.
+force-verify-failed = Không thể buộc xác minh tài khoản của { $player }.

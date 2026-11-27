@@ -7,7 +7,7 @@ import pytest
 
 import network_manager as nm_mod
 from certificate_prompt import CertificateInfo
-from network_manager import NetworkManager
+from network_manager import NetworkManager, TLSUserDeclinedError
 
 
 class DummyWebsocket:
@@ -447,3 +447,33 @@ def test_connect_falls_back_to_password_when_refresh_expired(monkeypatch):
     packet = json.loads(ws.sent[0])
     assert packet["type"] == "authorize"
     assert packet["password"] == "pw"
+
+
+def test_tls_trust_decline_marks_failure_as_fatal(monkeypatch):
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+
+    async def fail_open(_):
+        raise TLSUserDeclinedError("declined")
+
+    monkeypatch.setattr(manager, "_open_connection", fail_open)
+
+    asyncio.run(manager._connect_and_listen("wss://example", "alice", "pw"))
+
+    assert "TLS certificate was not trusted" in manager.last_fatal_error
+    assert window.connection_lost == 1
+
+
+def test_certificate_verification_error_marks_failure_as_fatal(monkeypatch):
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+
+    async def fail_open(_):
+        raise ssl.SSLCertVerificationError("bad certificate")
+
+    monkeypatch.setattr(manager, "_open_connection", fail_open)
+
+    asyncio.run(manager._connect_and_listen("wss://example", "alice", "pw"))
+
+    assert "verification failed" in manager.last_fatal_error
+    assert window.connection_lost == 1

@@ -388,3 +388,25 @@ def test_new_account_has_auto_generated_id(tmp_path):
     assert account["password"] == "pwd"
     assert account["email"] == ""
     assert account["notes"] == ""
+
+
+def test_connection_options_defaults_and_normalization(tmp_path):
+    cm = make_manager(tmp_path)
+
+    assert cm.get_connection_options() == {
+        "auto_reconnect": True,
+        "initial_retry_delay": 3,
+        "max_retry_delay": 60,
+        "backoff_multiplier": 2.0,
+        "max_retry_attempts": 10,
+    }
+
+    cm.set_client_option("connection/initial_retry_delay", 20, create_mode=True)
+    cm.set_client_option("connection/max_retry_delay", 5, create_mode=True)
+    cm.set_client_option("connection/backoff_multiplier", "slow", create_mode=True)
+
+    normalized = cm.get_connection_options()
+
+    assert normalized["initial_retry_delay"] == 20
+    assert normalized["max_retry_delay"] == 20
+    assert normalized["backoff_multiplier"] == 2.0

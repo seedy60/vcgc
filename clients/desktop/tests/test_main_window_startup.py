@@ -127,6 +127,7 @@ def test_check_connection_timeout_triggers_error(monkeypatch):
     window.expecting_reconnect = False
     window.returning_to_login = False
     window.connected = False
+    window.auto_reconnect = False
 
     window._check_connection_timeout()
 
@@ -170,7 +171,7 @@ def test_on_server_disconnect_status_mode(monkeypatch):
 
     window.on_server_disconnect({"status_mode": "maintenance", "retry_after": 10})
 
-    assert window._show_connection_error_calls[-1].startswith("Maintenance in progress")
+    assert window._show_connection_error_calls == []
     assert reconnect_calls
     assert reconnect_calls[0][0] == 10000
 
@@ -243,3 +244,90 @@ def test_do_reconnect_noop_when_already_connected(monkeypatch, stub_call_later):
     assert window.expecting_reconnect is False
     assert window.reconnect_attempts == 0
     assert not window.network.calls
+
+
+def test_on_connection_lost_schedules_reconnect_with_backoff(monkeypatch, stub_call_later):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.speaker = types.SimpleNamespace(speak=lambda *args, **kwargs: None)
+    window.auto_reconnect = True
+
+    window.on_connection_lost()
+
+    assert window._show_connection_error_calls == []
+    assert window.expecting_reconnect is True
+    assert stub_call_later and stub_call_later[0].delay == 3000
+
+
+def test_on_connection_lost_errors_when_auto_reconnect_disabled(monkeypatch):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.auto_reconnect = False
+
+    window.on_connection_lost()
+
+    assert window._show_connection_error_calls == ["Connection lost!"]
+
+
+def test_on_connection_lost_stops_retry_after_fatal_error(monkeypatch, stub_call_later):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.network.last_fatal_error = "TLS certificate was not trusted; connection aborted."
+    window.expecting_reconnect = True
+
+    window.on_connection_lost()
+
+    assert window._show_connection_error_calls == [window.network.last_fatal_error]
+    assert window.expecting_reconnect is False
+    assert not stub_call_later
+
+
+def test_fatal_error_cancels_pending_reconnect(monkeypatch, stub_call_later):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.speaker = types.SimpleNamespace(speak=lambda *args, **kwargs: None)
+    window.on_connection_lost()
+    pending = window.reconnect_timer
+
+    window.network.last_fatal_error = "TLS certificate was not trusted; connection aborted."
+    window.on_connection_lost()
+
+    assert pending.stopped is True
+    assert window.reconnect_timer is None
+    assert window._show_connection_error_calls == [window.network.last_fatal_error]
+
+
+def test_connection_timeout_waits_for_certificate_decision(monkeypatch, stub_call_later):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.network.awaiting_certificate_decision = True
+    window.connection_timeout_timer = None
+
+    window._check_connection_timeout()
+
+    assert window._show_connection_error_calls == []
+    assert stub_call_later and stub_call_later[0].delay == 2000
+
+
+def test_check_connection_timeout_retries_when_auto_reconnect_enabled(
+    monkeypatch, stub_call_later
+):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.speaker = types.SimpleNamespace(speak=lambda *args, **kwargs: None)
+    window.connection_timeout_timer = None
+    window.expecting_reconnect = False
+    window.returning_to_login = False
+    window.connected = False
+    window.auto_reconnect = True
+
+    window._check_connection_timeout()
+
+    assert window._show_connection_error_calls == []
+    assert window.expecting_reconnect is True
+    assert stub_call_later and stub_call_later[0].delay == 3000
+
+
+def test_reconnect_delay_uses_exponential_backoff(monkeypatch):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.reconnect_initial_delay = 3
+    window.reconnect_max_delay = 20
+    window.reconnect_backoff_multiplier = 2.0
+
+    delays = [window._reconnect_delay_for_attempt(n) for n in (1, 2, 3, 4, 5)]
+
+    assert delays == [3, 6, 12, 20, 20]

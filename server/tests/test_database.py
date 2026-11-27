@@ -237,3 +237,73 @@ def test_approve_and_delete_user(db):
 
     assert db.delete_user("pending") is True
     assert db.get_user("pending") is None
+
+
+def test_get_unverified_users_and_mark_verified(db):
+    db.create_user("alice", "hash", approved=True, email="alice@example.com")
+    db.create_user(
+        "bob", "hash", approved=True, email="bob@example.com", email_verified=True
+    )
+    db.create_user("carol", "hash", approved=True)
+
+    assert [user.username for user in db.get_unverified_users()] == ["alice"]
+    assert db.mark_email_verified("alice") is True
+    assert db.get_unverified_users() == []
+    alice = db.get_user("alice")
+    assert alice is not None and alice.email_verified is True
+
+
+def test_delete_user_completely_removes_associated_data(db):
+    alice = db.create_user("alice", "hash", approved=True)
+    bob = db.create_user("bob", "hash", approved=True)
+    db.add_transcriber_assignment("alice", "en")
+    db.create_email_token("alice", "reset", "token-hash", 9999999999, 100)
+    db.store_refresh_token("alice", "refresh-token", 9999999999, 100)
+    db.save_user_table(
+        "alice",
+        "snapshot",
+        "pig",
+        json.dumps({"state": 1}),
+        json.dumps([{"username": "alice"}]),
+    )
+    db.set_player_rating(alice.uuid, "pig", 25.0, 8.0)
+    shared_result = db.save_game_result(
+        "pig",
+        "2026-01-01T00:00:00",
+        10,
+        [
+            (alice.uuid, "alice", False, False),
+            (bob.uuid, "bob", False, False),
+        ],
+    )
+    solo_result = db.save_game_result(
+        "pig",
+        "2026-01-02T00:00:00",
+        10,
+        [(alice.uuid, "alice", False, False)],
+    )
+
+    assert db.delete_user_completely("alice") is True
+
+    cursor = db._conn.cursor()
+    assert db.get_user("alice") is None
+    cursor.execute("SELECT COUNT(*) FROM transcriber_assignments")
+    assert cursor.fetchone()[0] == 0
+    cursor.execute("SELECT COUNT(*) FROM email_tokens WHERE username = 'alice'")
+    assert cursor.fetchone()[0] == 0
+    cursor.execute("SELECT COUNT(*) FROM refresh_tokens WHERE username = 'alice'")
+    assert cursor.fetchone()[0] == 0
+    cursor.execute("SELECT COUNT(*) FROM saved_tables WHERE username = 'alice'")
+    assert cursor.fetchone()[0] == 0
+    cursor.execute("SELECT COUNT(*) FROM player_ratings WHERE player_id = ?", (alice.uuid,))
+    assert cursor.fetchone()[0] == 0
+    cursor.execute(
+        "SELECT COUNT(*) FROM game_result_players WHERE player_id = ?", (alice.uuid,)
+    )
+    assert cursor.fetchone()[0] == 0
+    cursor.execute("SELECT COUNT(*) FROM game_results WHERE id = ?", (solo_result,))
+    assert cursor.fetchone()[0] == 0
+    cursor.execute("SELECT COUNT(*) FROM game_results WHERE id = ?", (shared_result,))
+    assert cursor.fetchone()[0] == 1
+
+    assert db.delete_user_completely("alice") is False

@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Fiók eltávolítása
+no-users-to-remove = Nincs eltávolítható fiók.
+remove-account-unavailable = { $player } fiókja nem távolítható el.
+remove-account-failed = { $player } fiókját nem sikerült eltávolítani.
+confirm-remove-account = Véglegesen törli { $player } fiókját és az összes kapcsolódó adatot? Ez nem vonható vissza.
+account-removed = { $player } fiókja és minden kapcsolódó adata eltávolításra került.
+your-account-was-removed = A szerver tulajdonosa eltávolította a fiókodat.
+
+# Force email verification (admins)
+force-verify-account = Fiók kényszerített ellenőrzése
+no-unverified-accounts = Nincs nem ellenőrzött e-mail-című fiók.
+confirm-force-verify = Megjelöli { $player } e-mail-címét ellenőrzöttként kód nélkül? Így a fiók akkor is be tud jelentkezni, ha az ellenőrző e-mail sosem érkezett meg.
+account-force-verified = { $player } e-mail-címe ellenőrzöttként lett megjelölve.
+force-verify-unavailable = { $player } fiókja nem ellenőrizhető kényszerítetten.
+force-verify-failed = { $player } fiókját nem sikerült kényszerítetten ellenőrizni.

@@ -41,7 +41,7 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
             else config_manager.get_client_options(server_id)
         )
         self.defaults = config_manager.profiles["client_options_defaults"]
-        self.overrides = config_manager.profiles["servers"][server_id].get("options_overrides", {})
+        self.overrides = config_manager.profiles.get("server_options", {}).get(server_id, {})
 
         # Build games_list from local_table/creation_notifications keys in config
         local_table = self.options.get("local_table", {})
@@ -140,6 +140,10 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
         # Local Table tab
         tables_panel = self._create_tables_panel(self.notebook)
         self.notebook.AddPage(tables_panel, "Local Table")
+
+        # Connection tab
+        connection_panel = self._create_connection_panel(self.notebook)
+        self.notebook.AddPage(connection_panel, "Connection")
 
         self.tab_names = tuple(
             [self.notebook.GetPageText(i) for i in range(self.notebook.GetPageCount())]
@@ -415,6 +419,67 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
         panel.SetSizer(sizer)
         return panel
 
+    def _create_connection_panel(self, parent):
+        """Create the connection retry/backoff options panel."""
+        panel = wx.Panel(parent)
+        sizer = wx.BoxSizer(wx.VERTICAL)
+
+        connection = self.options.get("connection", {})
+
+        self.auto_reconnect_check = wx.CheckBox(
+            panel, label="Automatically &Reconnect When the Connection Is Lost"
+        )
+        self.auto_reconnect_check.SetValue(connection.get("auto_reconnect", True))
+        sizer.Add(self.auto_reconnect_check, 0, wx.ALL, 10)
+
+        initial_label = wx.StaticText(panel, label="Initial retry &delay (seconds):")
+        sizer.Add(initial_label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 10)
+        self.initial_retry_spin = wx.SpinCtrl(
+            panel,
+            value=str(connection.get("initial_retry_delay", 3)),
+            min=1,
+            max=60,
+            initial=connection.get("initial_retry_delay", 3),
+        )
+        sizer.Add(self.initial_retry_spin, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 10)
+
+        max_label = wx.StaticText(panel, label="&Maximum retry delay (seconds):")
+        sizer.Add(max_label, 0, wx.LEFT | wx.RIGHT, 10)
+        self.max_retry_spin = wx.SpinCtrl(
+            panel,
+            value=str(connection.get("max_retry_delay", 60)),
+            min=1,
+            max=600,
+            initial=connection.get("max_retry_delay", 60),
+        )
+        sizer.Add(self.max_retry_spin, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 10)
+
+        attempts_label = wx.StaticText(
+            panel, label="Maximum reconnection &attempts (0 = keep trying):"
+        )
+        sizer.Add(attempts_label, 0, wx.LEFT | wx.RIGHT, 10)
+        self.max_attempts_spin = wx.SpinCtrl(
+            panel,
+            value=str(connection.get("max_retry_attempts", 10)),
+            min=0,
+            max=100,
+            initial=connection.get("max_retry_attempts", 10),
+        )
+        sizer.Add(self.max_attempts_spin, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 10)
+
+        info_text = wx.StaticText(
+            panel,
+            label=(
+                "Each retry waits longer than the last, up to the maximum delay. "
+                "Set attempts to 0 to keep trying until you quit the client."
+            ),
+        )
+        info_text.Wrap(520)
+        sizer.Add(info_text, 0, wx.ALL, 10)
+
+        panel.SetSizer(sizer)
+        return panel
+
     def on_music_spin_change(self, event):
         """Handle music volume spin control change - apply immediately."""
         value = self.music_spin.GetValue()
@@ -491,6 +556,13 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
                     i, creation_notifications.get(game_type, False)
                 )
 
+        elif current_page == 4:  # Connection tab
+            connection = data_source.get("connection", {})
+            self.auto_reconnect_check.SetValue(connection.get("auto_reconnect", True))
+            self.initial_retry_spin.SetValue(connection.get("initial_retry_delay", 3))
+            self.max_retry_spin.SetValue(connection.get("max_retry_delay", 60))
+            self.max_attempts_spin.SetValue(connection.get("max_retry_attempts", 10))
+
     def on_reset_to_last_used(self, event):
         """Reset fields in current tab to last saved values."""
         # Get current tab
@@ -558,6 +630,8 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
                 self._apply_interface_defaults()
             elif current_page == 3:  # Local Table tab
                 self._apply_local_table_defaults()
+            elif current_page == 4:  # Connection tab
+                self._apply_connection_defaults()
 
             # Save the updated defaults
             self.config_manager.save_profiles()
@@ -660,6 +734,12 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
                     create_mode=True,
                 )
 
+            # Save connection retry/backoff settings
+            for key, value in self._collect_connection_settings().items():
+                self.config_manager.set_client_option(
+                    f"connection/{key}", value, self.server_id, create_mode=True
+                )
+
             # Update in-memory options to stay up to date (only for server profile, not default)
             # Refresh from config manager to get the latest saved state
             self.options.clear()
@@ -706,6 +786,9 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
                 default_password,
                 creation_notifications,
             )
+
+            # Save connection retry/backoff settings
+            self._apply_connection_defaults()
 
             # Save the updated defaults
             self.config_manager.save_profiles()
@@ -786,6 +869,22 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
                 )
             if "play_typing_sounds" in self.defaults["interface"]:
                 self.defaults["interface"]["play_typing_sounds"] = play_typing_sounds
+
+    def _collect_connection_settings(self) -> dict:
+        """Read reconnect/backoff settings from the current controls."""
+        initial = max(1, self.initial_retry_spin.GetValue())
+        maximum = max(initial, self.max_retry_spin.GetValue())
+        return {
+            "auto_reconnect": self.auto_reconnect_check.GetValue(),
+            "initial_retry_delay": initial,
+            "max_retry_delay": maximum,
+            "max_retry_attempts": self.max_attempts_spin.GetValue(),
+        }
+
+    def _apply_connection_defaults(self):
+        """Apply the connection controls to the default profile."""
+        connection = self.defaults.setdefault("connection", {})
+        connection.update(self._collect_connection_settings())
 
     def _collect_creation_notifications(self) -> dict:
         creation_notifications = {}
@@ -941,6 +1040,13 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
             game_type = game_info["type"]
             self.creation_subscription_list.Check(i, creation_notifications.get(game_type, False))
 
+        # Repopulate connection settings
+        connection = data_source.get("connection", {})
+        self.auto_reconnect_check.SetValue(connection.get("auto_reconnect", True))
+        self.initial_retry_spin.SetValue(connection.get("initial_retry_delay", 3))
+        self.max_retry_spin.SetValue(connection.get("max_retry_delay", 60))
+        self.max_attempts_spin.SetValue(connection.get("max_retry_attempts", 10))
+
     def on_apply_to_server(self, event):
         """Apply default settings to the current server for the selected tab."""
         # Get current tab
@@ -1076,6 +1182,22 @@ class ClientOptionsDialog(wx.Dialog, audio_events.SoundBindingsMixin):
                 self.options["local_table"]["creation_notifications"] = (
                     creation_notifications_defaults.copy()
                 )
+
+            elif current_page == 4:  # Connection tab
+                connection_defaults = self.defaults.get("connection", {})
+                for key, fallback in (
+                    ("auto_reconnect", True),
+                    ("initial_retry_delay", 3),
+                    ("max_retry_delay", 60),
+                    ("max_retry_attempts", 10),
+                ):
+                    self.config_manager.set_client_option(
+                        f"connection/{key}",
+                        connection_defaults.get(key, fallback),
+                        self.server_id,
+                        create_mode=True,
+                    )
+                self.options.setdefault("connection", {}).update(connection_defaults)
 
             wx.MessageBox(
                 f"{current_tab_name} settings applied to server successfully!",

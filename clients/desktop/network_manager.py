@@ -48,6 +48,12 @@ class TLSUserDeclinedError(Exception):
     pass
 
 
+class ClientPacketError(Exception):
+    """Raised when a locally built packet fails schema validation."""
+
+    pass
+
+
 class NetworkManager:
     """Manages WebSocket connection to Play Palace server."""
 
@@ -72,6 +78,10 @@ class NetworkManager:
         self.refresh_token = None
         self.refresh_expires_at = None
         self._validation_errors = 0
+        # Set when retrying cannot help (TLS trust, local packet errors).
+        self.last_fatal_error = None
+        # True while a certificate trust dialog is waiting for the user.
+        self.awaiting_certificate_decision = False
 
     def _validate_outgoing_packet(self, packet: dict) -> bool:
         """Validate a packet before sending; logs and blocks invalid payloads."""
@@ -127,6 +137,7 @@ class NetworkManager:
 
             self.username = username
             self.should_stop = False
+            self.last_fatal_error = None
             self.server_url = server_url
             self.server_id = getattr(self.main_window, "server_id", None)
             # Keep refresh token state aligned with the credentials used for this connection.
@@ -209,11 +220,23 @@ class NetworkManager:
                 except websockets.exceptions.ConnectionClosed:
                     break
         except TLSUserDeclinedError:
+            self.last_fatal_error = "TLS certificate was not trusted; connection aborted."
             wx.CallAfter(
                 self.main_window.add_history,
-                "TLS certificate was not trusted; connection aborted.",
+                self.last_fatal_error,
                 "activity",
             )
+        except ssl.SSLCertVerificationError:
+            self.last_fatal_error = "TLS certificate verification failed; connection aborted."
+            LOG.exception("TLS certificate verification failed")
+        except ssl.SSLError:
+            self.last_fatal_error = "TLS certificate check failed; connection aborted."
+            LOG.exception("TLS certificate check failed")
+        except ClientPacketError:
+            self.last_fatal_error = (
+                "The client could not send a valid login packet; reconnect aborted."
+            )
+            LOG.exception("Refusing to retry after a local packet validation failure")
         except Exception:
             import traceback
 
@@ -247,7 +270,7 @@ class NetworkManager:
         else:
             packet["password"] = password
         if not self._validate_outgoing_packet(packet):
-            raise RuntimeError("Client refused to send invalid authorize packet.")
+            raise ClientPacketError("Client refused to send invalid authorize packet.")
         await websocket.send(json.dumps(packet))
 
     async def _send_refresh_session(self, websocket, username):
@@ -260,7 +283,7 @@ class NetworkManager:
             "platform": f"{platform_mod.system()} {platform_mod.release()} {platform_mod.machine()}",
         }
         if not self._validate_outgoing_packet(packet):
-            raise RuntimeError("Client refused to send invalid refresh packet.")
+            raise ClientPacketError("Client refused to send invalid refresh packet.")
         await websocket.send(json.dumps(packet))
 
     def _session_valid(self) -> bool:
@@ -389,8 +412,12 @@ class NetworkManager:
             decision["trust"] = result == wx.ID_OK
             done.set()
 
-        wx.CallAfter(_show_dialog)
-        done.wait()
+        self.awaiting_certificate_decision = True
+        try:
+            wx.CallAfter(_show_dialog)
+            done.wait()
+        finally:
+            self.awaiting_certificate_decision = False
         return decision["trust"]
 
     def _store_trusted_certificate(self, cert_info: CertificateInfo) -> None:

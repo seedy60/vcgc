@@ -112,11 +112,16 @@ class MainWindow(wx.Frame):
         self.expecting_reconnect = False  # Track if we're expecting to reconnect
         self.returning_to_login = False  # Track if we're returning to login dialog
         self.reconnect_attempts = 0  # Track reconnection attempts
-        self.max_reconnect_attempts = 30  # Maximum reconnection attempts
+        self.auto_reconnect = True  # Retry instead of exiting when the link drops
+        self.reconnect_initial_delay = 3  # Seconds before the first retry
+        self.reconnect_max_delay = 60  # Upper bound for exponential backoff
+        self.reconnect_backoff_multiplier = 2.0  # Growth factor per attempt
+        self.max_reconnect_attempts = 10  # Maximum attempts (0 = unlimited)
         self.last_server_message = None  # Track last speak message for error display
         self.last_server_status_packet = None  # Track last lifecycle status packet
         self.last_status_announcement = None  # Track last lifecycle announcement text
         self.connection_timeout_timer = None  # Track connection timeout timer
+        self.reconnect_timer = None  # Track the pending automatic reconnect
 
         # Store user's options
         # Client-side options (from config file, per-server)
@@ -129,6 +134,7 @@ class MainWindow(wx.Frame):
             self.client_options = self.config_manager.get_client_options(self.server_id)
             # Apply initial volumes from client options
             self._apply_client_audio_options()
+            self._apply_connection_options()
 
         # Track which test music is playing
         self.current_test_music = "mainmus.ogg"
@@ -184,6 +190,31 @@ class MainWindow(wx.Frame):
 
             self.sound_manager.set_music_volume(music_volume)
             self.sound_manager.set_ambience_volume(ambience_volume)
+
+    def _apply_connection_options(self):
+        """Load configurable reconnect/backoff settings for this server."""
+        options = {}
+        if self.config_manager and self.server_id:
+            getter = getattr(self.config_manager, "get_connection_options", None)
+            if getter:
+                options = getter(self.server_id)
+            else:
+                options = self.client_options.get("connection", {})
+        if not isinstance(options, dict):
+            return
+
+        self.auto_reconnect = bool(options.get("auto_reconnect", True))
+        try:
+            self.reconnect_initial_delay = max(1, int(options.get("initial_retry_delay", 3)))
+            self.reconnect_max_delay = max(
+                self.reconnect_initial_delay, int(options.get("max_retry_delay", 60))
+            )
+            self.reconnect_backoff_multiplier = max(
+                1.0, float(options.get("backoff_multiplier", 2.0))
+            )
+            self.max_reconnect_attempts = max(0, int(options.get("max_retry_attempts", 10)))
+        except (TypeError, ValueError):
+            pass
 
     def _create_ui(self):
         """Create the UI components (audio-first, with basic visual layout)."""
@@ -1366,16 +1397,59 @@ class MainWindow(wx.Frame):
 
     def _check_connection_timeout(self):
         """Check if connection succeeded within timeout period."""
+        # A pending certificate decision is not a timeout; check again later.
+        if getattr(self.network, "awaiting_certificate_decision", False):
+            self.connection_timeout_timer = wx.CallLater(2000, self._check_connection_timeout)
+            return
         # Don't timeout if we're in the middle of reconnecting or returning to login
         if not self.connected and not self.expecting_reconnect and not self.returning_to_login:
+            if self._can_auto_reconnect():
+                delay = self._reconnect_delay_for_attempt(1)
+                self._schedule_reconnect_after(
+                    delay,
+                    f"Connection timed out. Retrying in {delay} seconds...",
+                )
+                return
             self._show_connection_error("Connection timeout: Could not connect to server.")
 
     def on_connection_lost(self):
-        """Handle connection loss."""
+        """Handle connection loss by retrying with backoff instead of exiting."""
         self.connected = False
-        # Don't show error if we're expecting to reconnect or returning to login
-        if not self.expecting_reconnect and not self.returning_to_login:
-            self._show_connection_error("Connection lost!")
+        if self.returning_to_login or getattr(self, "_force_close", False):
+            return
+        fatal_error = getattr(getattr(self, "network", None), "last_fatal_error", None)
+        if fatal_error:
+            # Certificate/trust and local packet failures cannot be fixed by retrying.
+            self._cancel_reconnect()
+            self.expecting_reconnect = False
+            self.reconnect_attempts = 0
+            self._show_connection_error(fatal_error, return_to_login=True)
+            return
+        if self.expecting_reconnect:
+            return
+        if self._can_auto_reconnect():
+            delay = self._reconnect_delay_for_attempt(1)
+            self._schedule_reconnect_after(
+                delay,
+                f"Connection lost. Reconnecting in {delay} seconds...",
+            )
+            return
+        self._show_connection_error("Connection lost!")
+
+    def _can_auto_reconnect(self) -> bool:
+        """Return True when the client has credentials to retry with."""
+        if not getattr(self, "auto_reconnect", True):
+            return False
+        credentials = getattr(self, "credentials", None) or {}
+        return bool(credentials.get("server_url") and credentials.get("username"))
+
+    def _reconnect_delay_for_attempt(self, attempt: int) -> int:
+        """Return the backoff delay in seconds for a retry attempt."""
+        initial = max(1, int(getattr(self, "reconnect_initial_delay", 3)))
+        maximum = max(initial, int(getattr(self, "reconnect_max_delay", 60)))
+        multiplier = max(1.0, float(getattr(self, "reconnect_backoff_multiplier", 2.0)))
+        delay = initial * (multiplier ** max(0, attempt - 1))
+        return max(1, min(int(round(delay)), maximum))
 
     def on_server_status(self, packet):
         """Handle lifecycle status updates (initializing/maintenance)."""
@@ -1397,13 +1471,16 @@ class MainWindow(wx.Frame):
             message = disconnect_message or self._format_status_text(
                 self.last_server_status_packet or {}
             )
-            self._show_connection_error(message, return_to_login=True)
             if retry_after:
                 delay = max(1, int(retry_after))
+                # Re-authenticate automatically instead of opening a login dialog
+                # and then racing it with a background reconnect.
                 self._schedule_reconnect_after(
                     delay,
                     f"{message} Reconnecting in {delay} seconds...",
                 )
+            else:
+                self._show_connection_error(message, return_to_login=True)
             return
 
         if should_reconnect:
@@ -1486,10 +1563,19 @@ class MainWindow(wx.Frame):
         except (AttributeError, RuntimeError) as exc:
             LOG.debug("Failed to speak status message: %s", exc)
 
+    def _cancel_reconnect(self):
+        """Cancel a pending automatic reconnect attempt."""
+        timer = getattr(self, "reconnect_timer", None)
+        if timer:
+            timer.Stop()
+            self.reconnect_timer = None
+
     def _schedule_reconnect_after(self, delay_seconds: int, announce_text: str):
         """Schedule a reconnect attempt after a delay."""
+        self._cancel_reconnect()
         delay_ms = max(1000, int(delay_seconds * 1000))
         self.expecting_reconnect = True
+        self.reconnect_attempts = 0
         if self.connection_timeout_timer:
             self.connection_timeout_timer.Stop()
             self.connection_timeout_timer = None
@@ -1502,12 +1588,19 @@ class MainWindow(wx.Frame):
             if server_url and username:
                 self.speaker.speak("Reconnecting...", interrupt=False)
                 self.network.disconnect()
-                wx.CallLater(1000, lambda: self._do_reconnect(server_url, username, password))
+                self.reconnect_timer = wx.CallLater(
+                    1000, lambda: self._do_reconnect(server_url, username, password)
+                )
 
-        wx.CallLater(delay_ms, reconnect)
+        self.reconnect_timer = wx.CallLater(delay_ms, reconnect)
 
     def _do_reconnect(self, server_url, username, password):
         """Actually perform the reconnection attempt."""
+        self.reconnect_timer = None
+        if getattr(self, "_force_close", False):
+            self.expecting_reconnect = False
+            self.reconnect_attempts = 0
+            return
         self.reconnect_attempts += 1
 
         # Check if already connected (successful)
@@ -1516,12 +1609,15 @@ class MainWindow(wx.Frame):
             self.reconnect_attempts = 0
             return
 
-        # Check if exceeded max attempts
-        if self.reconnect_attempts > self.max_reconnect_attempts:
+        # Check if exceeded max attempts (0 means keep trying)
+        max_attempts = getattr(self, "max_reconnect_attempts", 10)
+        if max_attempts > 0 and self.reconnect_attempts > max_attempts:
             self.expecting_reconnect = False
             self.reconnect_attempts = 0
-            self.speaker.speak("Failed to reconnect after multiple attempts.", interrupt=False)
-            self.Close()
+            self._show_connection_error(
+                "Failed to reconnect after multiple attempts.",
+                return_to_login=True,
+            )
             return
 
         # Attempt to connect
@@ -1531,17 +1627,19 @@ class MainWindow(wx.Frame):
         refresh_token = self.credentials.get("refresh_token")
         refresh_expires_at = self.credentials.get("refresh_expires_at")
         if self.network.connect(server_url, username, password, refresh_token, refresh_expires_at):
-            # Wait 3 seconds then check again
-            wx.CallLater(3000, lambda: self._do_reconnect(server_url, username, password))
+            delay_ms = self._reconnect_delay_for_attempt(self.reconnect_attempts) * 1000
+            self.reconnect_timer = wx.CallLater(
+                delay_ms, lambda: self._do_reconnect(server_url, username, password)
+            )
         else:
             self.expecting_reconnect = False
             self.reconnect_attempts = 0
-            self.speaker.speak("Failed to reconnect.", interrupt=False)
-            self.Close()
+            self._show_connection_error("Failed to reconnect.", return_to_login=True)
 
     def _show_connection_error(self, message, return_to_login=False):
         """Show error modal and either quit application or return to login."""
         # Set flags and cancel timers BEFORE showing dialog to prevent race conditions
+        self._cancel_reconnect()
         if return_to_login:
             self.returning_to_login = True
         if self.connection_timeout_timer:
@@ -1576,6 +1674,7 @@ class MainWindow(wx.Frame):
 
     def _return_to_login(self):
         """Close main window and show login dialog again."""
+        self._cancel_reconnect()
         # Hide the main window
         self.Hide()
 
@@ -1639,6 +1738,9 @@ class MainWindow(wx.Frame):
     def on_authorize_success(self, packet):
         """Handle authorization success from server."""
         self.connected = True
+        self._cancel_reconnect()
+        self.expecting_reconnect = False
+        self.reconnect_attempts = 0
         version = packet.get("version", "unknown")
         username = packet.get("username") or self.credentials.get("username", "Guest")
         server_url = self.credentials.get("server_url", "")
@@ -1825,8 +1927,10 @@ class MainWindow(wx.Frame):
             self.client_options,
         )
 
+        dlg.ShowModal()
         dlg.Destroy()
-        # Send updated client options to server after saving
+        # Apply connection settings immediately and inform the server of changes.
+        self._apply_connection_options()
         self.send_client_options_to_server()
 
     def on_open_account_settings(self, packet):

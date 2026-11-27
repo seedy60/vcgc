@@ -2822,6 +2822,14 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
                 self._handle_account_approval_selection,
                 (user, selection_id),
             ),
+            "force_verify_menu": (
+                self._handle_force_verify_selection,
+                (user, selection_id),
+            ),
+            "force_verify_confirm_menu": (
+                self._handle_force_verify_confirm_selection,
+                (user, selection_id, state),
+            ),
             "pending_user_actions_menu": (
                 self._handle_pending_user_actions_selection,
                 (user, selection_id, state),
@@ -2858,6 +2866,14 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
             ),
             "ban_user_menu": (self._handle_ban_user_selection, (user, selection_id)),
             "unban_user_menu": (self._handle_unban_user_selection, (user, selection_id)),
+            "remove_account_menu": (
+                self._handle_remove_account_selection,
+                (user, selection_id),
+            ),
+            "remove_account_confirm_menu": (
+                self._handle_remove_account_confirm_selection,
+                (user, selection_id, state),
+            ),
             "ban_confirm_menu": (self._handle_ban_confirm_selection, (user, selection_id, state)),
             "unban_confirm_menu": (
                 self._handle_unban_confirm_selection,

@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Hapus Akun
+no-users-to-remove = Tidak ada akun yang dapat dihapus.
+remove-account-unavailable = Akun { $player } tidak tersedia untuk dihapus.
+remove-account-failed = Akun { $player } tidak dapat dihapus.
+confirm-remove-account = Hapus permanen akun { $player } dan semua data terkait? Tindakan ini tidak dapat dibatalkan.
+account-removed = Akun { $player } dan semua data terkait telah dihapus.
+your-account-was-removed = Akun Anda telah dihapus oleh pemilik server.
+
+# Force email verification (admins)
+force-verify-account = Paksa Verifikasi Akun
+no-unverified-accounts = Tidak ada akun dengan alamat email yang belum diverifikasi.
+confirm-force-verify = Tandai alamat email { $player } sebagai terverifikasi tanpa kode? Ini memungkinkan akun masuk meskipun email verifikasi tidak pernah diterima.
+account-force-verified = Alamat email { $player } telah ditandai sebagai terverifikasi.
+force-verify-unavailable = Akun { $player } tidak dapat dipaksa diverifikasi.
+force-verify-failed = Akun { $player } tidak dapat dipaksa diverifikasi.

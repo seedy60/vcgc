@@ -151,6 +151,7 @@ def test_show_admin_menu_includes_owner_actions():
     admin_ids = _get_menu_ids(admin_user)
     assert admin_ids == [
         "account_approval",
+        "force_verify_account",
         "reset_user_password",
         "ban_user",
         "unban_user",
@@ -162,11 +163,13 @@ def test_show_admin_menu_includes_owner_actions():
     owner_ids = _get_menu_ids(owner_user)
     assert owner_ids == [
         "account_approval",
+        "force_verify_account",
         "reset_user_password",
         "ban_user",
         "unban_user",
         "promote_admin",
         "demote_admin",
+        "remove_account",
         "virtual_bots",
         "transfer_ownership",
         "back",

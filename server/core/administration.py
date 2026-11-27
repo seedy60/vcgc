@@ -88,6 +88,10 @@ class AdministrationMixin:
                 id="account_approval",
             ),
             MenuItem(
+                text=Localization.get(user.locale, "force-verify-account"),
+                id="force_verify_account",
+            ),
+            MenuItem(
                 text=Localization.get(user.locale, "reset-user-password"),
                 id="reset_user_password",
             ),
@@ -112,6 +116,12 @@ class AdministrationMixin:
                 MenuItem(
                     text=Localization.get(user.locale, "demote-admin"),
                     id="demote_admin",
+                )
+            )
+            items.append(
+                MenuItem(
+                    text=Localization.get(user.locale, "remove-account"),
+                    id="remove_account",
                 )
             )
             items.append(
@@ -163,6 +173,30 @@ class AdministrationMixin:
             return
 
         self._show_user_list_menu(user, "account_approval_menu", pending, "pending")
+
+    def _show_force_verify_menu(self, user: NetworkUser) -> None:
+        """Show accounts whose email address has not been verified."""
+        unverified = self._db.get_unverified_users()
+
+        if not unverified:
+            user.speak_l("no-unverified-accounts", buffer="misc")
+            self._show_admin_menu(user)
+            return
+
+        self._show_user_list_menu(user, "force_verify_menu", unverified, "verify")
+
+    def _show_force_verify_confirm_menu(
+        self, user: NetworkUser, target_username: str
+    ) -> None:
+        """Show confirmation for verifying an account without an emailed code."""
+        question = Localization.get(
+            user.locale, "confirm-force-verify", player=target_username
+        )
+        show_yes_no_menu(user, "force_verify_confirm_menu", question)
+        self._user_states[user.username] = {
+            "menu": "force_verify_confirm_menu",
+            "target_username": target_username,
+        }
 
     def _show_pending_user_actions_menu(self, user: NetworkUser, pending_username: str) -> None:
         """Show actions for a pending user (approve, decline)."""
@@ -388,6 +422,32 @@ class AdministrationMixin:
             "target_username": target_username,
         }
 
+    def _show_remove_account_menu(self, user: NetworkUser) -> None:
+        """Show account removal menu with every other account."""
+        accounts = [
+            record for record in self._db.get_all_users() if record.username != user.username
+        ]
+
+        if not accounts:
+            user.speak_l("no-users-to-remove", buffer="misc")
+            self._show_admin_menu(user)
+            return
+
+        self._show_user_list_menu(user, "remove_account_menu", accounts, "remove")
+
+    def _show_remove_account_confirm_menu(
+        self, user: NetworkUser, target_username: str
+    ) -> None:
+        """Show confirmation menu for removing an account and all its data."""
+        question = Localization.get(
+            user.locale, "confirm-remove-account", player=target_username
+        )
+        show_yes_no_menu(user, "remove_account_confirm_menu", question)
+        self._user_states[user.username] = {
+            "menu": "remove_account_confirm_menu",
+            "target_username": target_username,
+        }
+
     def _show_ban_reason_editbox(
         self, user: NetworkUser, target_username: str, broadcast_scope: str
     ) -> None:
@@ -479,6 +539,8 @@ class AdministrationMixin:
         """Handle admin menu selection."""
         if selection_id == "account_approval":
             self._show_account_approval_menu(user)
+        elif selection_id == "force_verify_account":
+            self._show_force_verify_menu(user)
         elif selection_id == "reset_user_password":
             self._show_reset_password_user_menu(user)
         elif selection_id == "promote_admin":
@@ -491,6 +553,8 @@ class AdministrationMixin:
             self._show_ban_user_menu(user)
         elif selection_id == "unban_user":
             self._show_unban_user_menu(user)
+        elif selection_id == "remove_account":
+            self._show_remove_account_menu(user)
         elif selection_id == "virtual_bots":
             self._show_virtual_bots_menu(user)
         elif selection_id == "back":
@@ -521,6 +585,30 @@ class AdministrationMixin:
             self._show_decline_reason_editbox(user, pending_username)
         elif selection_id == "back":
             self._show_account_approval_menu(user)
+
+    async def _handle_force_verify_selection(
+        self, user: NetworkUser, selection_id: str
+    ) -> None:
+        """Handle force verify account menu selection."""
+        if selection_id == "back":
+            self._show_admin_menu(user)
+        elif selection_id.startswith("verify_"):
+            target_username = selection_id[7:]
+            self._show_force_verify_confirm_menu(user, target_username)
+
+    async def _handle_force_verify_confirm_selection(
+        self, user: NetworkUser, selection_id: str, state: dict
+    ) -> None:
+        """Handle force verify confirmation menu selection."""
+        target_username = state.get("target_username")
+        if not target_username:
+            self._show_force_verify_menu(user)
+            return
+
+        if selection_id == "yes":
+            await self._force_verify_account(user, target_username)
+        else:
+            self._show_force_verify_menu(user)
 
     def _show_decline_reason_editbox(self, user: NetworkUser, pending_username: str) -> None:
         """Show editbox for entering decline reason."""
@@ -743,6 +831,30 @@ class AdministrationMixin:
             # No or back - return to unban user menu
             self._show_unban_user_menu(user)
 
+    async def _handle_remove_account_selection(
+        self, user: NetworkUser, selection_id: str
+    ) -> None:
+        """Handle account removal menu selection."""
+        if selection_id == "back":
+            self._show_admin_menu(user)
+        elif selection_id.startswith("remove_"):
+            target_username = selection_id[7:]
+            self._show_remove_account_confirm_menu(user, target_username)
+
+    async def _handle_remove_account_confirm_selection(
+        self, user: NetworkUser, selection_id: str, state: dict
+    ) -> None:
+        """Handle account removal confirmation menu selection."""
+        target_username = state.get("target_username")
+        if not target_username:
+            self._show_remove_account_menu(user)
+            return
+
+        if selection_id == "yes":
+            await self._remove_account(user, target_username)
+        else:
+            self._show_remove_account_menu(user)
+
     async def _handle_ban_reason_editbox(self, admin: NetworkUser, text: str, state: dict) -> None:
         """Handle ban reason editbox submission."""
         target_username = state.get("target_username")
@@ -823,6 +935,30 @@ class AdministrationMixin:
                     self._show_main_menu(waiting_user)
 
         self._show_account_approval_menu(admin)
+
+    @require_admin
+    async def _force_verify_account(self, admin: NetworkUser, username: str) -> None:
+        """Mark an account's email as verified without an emailed code."""
+        target_record = self._db.get_user(username)
+        if not target_record or not target_record.email or target_record.email_verified:
+            _speak_activity(admin, "force-verify-unavailable", player=username)
+            self._show_force_verify_menu(admin)
+            return
+
+        if not self._db.mark_email_verified(target_record.username):
+            _speak_activity(admin, "force-verify-failed", player=target_record.username)
+            self._show_force_verify_menu(admin)
+            return
+
+        if getattr(self, "_auto_approve_new_accounts", False) and not target_record.approved:
+            self._db.approve_user(target_record.username)
+
+        _speak_activity(admin, "account-force-verified", player=target_record.username)
+        admin.play_sound("accountapprove.ogg")
+        self._notify_admins(
+            "account-action", "accountactionnotify.ogg", exclude_username=admin.username
+        )
+        self._show_force_verify_menu(admin)
 
     @require_admin
     async def _reset_user_password(
@@ -1114,6 +1250,48 @@ class AdministrationMixin:
             )
 
         self._show_unban_user_menu(admin)
+
+    @require_server_owner
+    async def _remove_account(self, owner: NetworkUser, username: str) -> None:
+        """Permanently delete an account and all of its associated data."""
+        target_record = self._db.get_user(username)
+        if not target_record or target_record.username == owner.username:
+            _speak_activity(owner, "remove-account-unavailable", player=username)
+            self._show_remove_account_menu(owner)
+            return
+
+        target_user = self._users.get(target_record.username)
+        if not self._db.delete_user_completely(target_record.username):
+            _speak_activity(owner, "remove-account-failed", player=username)
+            self._show_remove_account_menu(owner)
+            return
+
+        auth = getattr(self, "_auth", None)
+        if auth and hasattr(auth, "invalidate_user_sessions"):
+            auth.invalidate_user_sessions(target_record.username)
+
+        _speak_activity(owner, "account-removed", player=target_record.username)
+        owner.play_sound("accountban.ogg")
+        self._notify_admins(
+            "account-action", "accountactionnotify.ogg", exclude_username=owner.username
+        )
+
+        if target_user:
+            message = Localization.get(target_user.locale, "your-account-was-removed")
+            target_user.speak(message, buffer="activity")
+            for msg in target_user.get_queued_messages():
+                await target_user.connection.send(msg)
+            await target_user.connection.send(
+                {
+                    "type": "disconnect",
+                    "reconnect": False,
+                    "show_message": True,
+                    "return_to_login": True,
+                    "message": message,
+                }
+            )
+
+        self._show_remove_account_menu(owner)
 
     # ==================== Virtual Bot Actions ====================
 

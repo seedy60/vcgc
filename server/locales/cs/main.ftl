@@ -440,3 +440,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Odebrat účet
+no-users-to-remove = Nejsou dostupné žádné účty k odebrání.
+remove-account-unavailable = Účet { $player } není k dispozici k odebrání.
+remove-account-failed = Účet { $player } se nepodařilo odebrat.
+confirm-remove-account = Trvale smazat účet { $player } a všechna související data? Tuto akci nelze vrátit zpět.
+account-removed = Účet { $player } a všechna související data byly odebrány.
+your-account-was-removed = Váš účet byl odebrán vlastníkem serveru.
+
+# Force email verification (admins)
+force-verify-account = Vynutit ověření účtu
+no-unverified-accounts = Nejsou žádné účty s neověřenou e-mailovou adresou.
+confirm-force-verify = Označit e-mailovou adresu účtu { $player } za ověřenou bez kódu? Účet se tak bude moci přihlásit, i když ověřovací e-mail nedorazil.
+account-force-verified = E-mailová adresa účtu { $player } byla označena za ověřenou.
+force-verify-unavailable = Účet { $player } nelze vynuceně ověřit.
+force-verify-failed = Účet { $player } se nepodařilo vynuceně ověřit.

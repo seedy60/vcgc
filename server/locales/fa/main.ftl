@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = حذف حساب
+no-users-to-remove = هیچ حسابی برای حذف موجود نیست.
+remove-account-unavailable = حساب { $player } برای حذف در دسترس نیست.
+remove-account-failed = حساب { $player } حذف نشد.
+confirm-remove-account = حساب { $player } و همه داده‌های مرتبط برای همیشه حذف شود؟ این کار قابل بازگشت نیست.
+account-removed = حساب { $player } و همه داده‌های مرتبط حذف شدند.
+your-account-was-removed = حساب شما توسط مالک سرور حذف شد.
+
+# Force email verification (admins)
+force-verify-account = تأیید اجباری حساب
+no-unverified-accounts = هیچ حسابی با نشانی ایمیل تأییدنشده وجود ندارد.
+confirm-force-verify = نشانی ایمیل { $player } بدون کد تأیید شود؟ با این کار حساب می‌تواند حتی اگر ایمیل تأیید نرسیده باشد وارد شود.
+account-force-verified = نشانی ایمیل { $player } تأییدشده علامت‌گذاری شد.
+force-verify-unavailable = حساب { $player } را نمی‌توان به‌اجبار تأیید کرد.
+force-verify-failed = تأیید اجباری حساب { $player } انجام نشد.

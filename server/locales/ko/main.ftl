@@ -390,3 +390,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = 계정 삭제
+no-users-to-remove = 삭제할 계정이 없습니다.
+remove-account-unavailable = { $player } 님의 계정은 삭제할 수 없습니다.
+remove-account-failed = { $player } 님의 계정을 삭제하지 못했습니다.
+confirm-remove-account = { $player } 님의 계정과 관련된 모든 데이터를 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.
+account-removed = { $player } 님의 계정과 관련된 모든 데이터를 삭제했습니다.
+your-account-was-removed = 서버 소유자가 계정을 삭제했습니다.
+
+# Force email verification (admins)
+force-verify-account = 계정 강제 인증
+no-unverified-accounts = 이메일 주소가 인증되지 않은 계정이 없습니다.
+confirm-force-verify = { $player } 님의 이메일 주소를 코드 없이 인증됨으로 표시하시겠습니까? 인증 이메일이 도착하지 않았더라도 계정에 로그인할 수 있게 됩니다.
+account-force-verified = { $player } 님의 이메일 주소가 인증됨으로 표시되었습니다.
+force-verify-unavailable = { $player } 님의 계정은 강제 인증할 수 없습니다.
+force-verify-failed = { $player } 님의 계정을 강제 인증하지 못했습니다.

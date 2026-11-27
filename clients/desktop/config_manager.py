@@ -184,6 +184,13 @@ class ConfigManager:
                     "invert_multiline_enter_behavior": False,
                     "play_typing_sounds": True,
                 },
+                "connection": {
+                    "auto_reconnect": True,
+                    "initial_retry_delay": 3,
+                    "max_retry_delay": 60,
+                    "backoff_multiplier": 2.0,
+                    "max_retry_attempts": 10,
+                },
                 "local_table": {
                     "start_as_visible": "always",
                     # Config keys only; not secrets.
@@ -209,6 +216,8 @@ class ConfigManager:
         if self._migrate_server_options(profiles):
             needs_save = True
         if self._ensure_server_options(profiles):
+            needs_save = True
+        if self._ensure_connection_options(profiles):
             needs_save = True
         if self._fix_default_language_subscriptions(profiles):
             needs_save = True
@@ -243,6 +252,31 @@ class ConfigManager:
             return False
         profiles["server_options"] = {}
         return True
+
+    @staticmethod
+    def _default_connection_options() -> Dict[str, Any]:
+        """Return the default reconnect/backoff settings."""
+        return {
+            "auto_reconnect": True,
+            "initial_retry_delay": 3,
+            "max_retry_delay": 60,
+            "backoff_multiplier": 2.0,
+            "max_retry_attempts": 10,
+        }
+
+    def _ensure_connection_options(self, profiles: Dict[str, Any]) -> bool:
+        """Ensure reconnect settings exist in the default profile."""
+        defaults = profiles.setdefault("client_options_defaults", {})
+        connection = defaults.get("connection")
+        if not isinstance(connection, dict):
+            defaults["connection"] = self._default_connection_options()
+            return True
+        changed = False
+        for key, value in self._default_connection_options().items():
+            if key not in connection:
+                connection[key] = value
+                changed = True
+        return changed
 
     def _fix_default_language_subscriptions(self, profiles: Dict[str, Any]) -> bool:
         defaults = profiles.get("client_options_defaults")
@@ -721,6 +755,49 @@ class ConfigManager:
             overrides = self.profiles["server_options"][server_id]
             options = self._deep_merge(options, overrides)
 
+        return options
+
+    def get_connection_options(self, server_id: Optional[str] = None) -> Dict[str, Any]:
+        """Return normalized reconnect/backoff settings for a server.
+
+        Values that are missing or invalid fall back to the defaults so a
+        hand-edited profile cannot break reconnection.
+
+        Args:
+            server_id: Server ID for overrides, or None for just defaults
+
+        Returns:
+            Dictionary with ``auto_reconnect``, ``initial_retry_delay``,
+            ``max_retry_delay``, ``backoff_multiplier`` and
+            ``max_retry_attempts``.
+        """
+        options = self._default_connection_options()
+        raw = self.get_client_options(server_id).get("connection")
+        if not isinstance(raw, dict):
+            return options
+
+        auto_reconnect = raw.get("auto_reconnect")
+        if isinstance(auto_reconnect, bool):
+            options["auto_reconnect"] = auto_reconnect
+
+        for key, minimum in (
+            ("initial_retry_delay", 1),
+            ("max_retry_delay", 1),
+            ("max_retry_attempts", 0),
+        ):
+            try:
+                options[key] = max(minimum, int(raw[key]))
+            except (KeyError, TypeError, ValueError):
+                continue
+
+        try:
+            options["backoff_multiplier"] = max(1.0, float(raw["backoff_multiplier"]))
+        except (KeyError, TypeError, ValueError):
+            pass
+
+        options["max_retry_delay"] = max(
+            options["max_retry_delay"], options["initial_retry_delay"]
+        )
         return options
 
     def set_client_option(

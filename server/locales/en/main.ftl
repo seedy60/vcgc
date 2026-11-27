@@ -620,3 +620,21 @@ change-password-wrong-current = That is not your current password. Password not 
 change-password-mismatch = The passwords do not match. Try again.
 change-password-success = Your password has been changed.
 change-password-cancelled = Password change cancelled.
+
+# Account removal (server owner only)
+
+remove-account = Remove Account
+no-users-to-remove = No accounts available to remove.
+remove-account-unavailable = { $player }'s account is not available for removal.
+remove-account-failed = Could not remove { $player }'s account.
+confirm-remove-account = Permanently delete { $player }'s account and all associated data? This cannot be undone.
+account-removed = { $player }'s account and all associated data have been removed.
+your-account-was-removed = Your account has been removed by the server owner.
+
+# Force email verification (admins)
+force-verify-account = Force Verify Account
+no-unverified-accounts = No accounts with unverified email addresses.
+confirm-force-verify = Mark { $player }'s email address as verified without a code? This lets the account log in even if the verification email never arrived.
+account-force-verified = { $player }'s email address has been marked as verified.
+force-verify-unavailable = { $player }'s account cannot be force verified.
+force-verify-failed = Could not force verify { $player }'s account.

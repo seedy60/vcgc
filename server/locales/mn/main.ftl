@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Бүртгэл устгах
+no-users-to-remove = Устгах бүртгэл байхгүй.
+remove-account-unavailable = { $player }-ийн бүртгэлийг устгах боломжгүй.
+remove-account-failed = { $player }-ийн бүртгэлийг устгаж чадсангүй.
+confirm-remove-account = { $player }-ийн бүртгэл болон холбоотой бүх өгөгдлийг бүрмөсөн устгах уу? Үүнийг буцаах боломжгүй.
+account-removed = { $player }-ийн бүртгэл болон холбоотой бүх өгөгдлийг устгасан.
+your-account-was-removed = Серверийн эзэмшигч таны бүртгэлийг устгасан.
+
+# Force email verification (admins)
+force-verify-account = Бүртгэлийг албадан баталгаажуулах
+no-unverified-accounts = Баталгаажаагүй имэйл хаягтай бүртгэл байхгүй.
+confirm-force-verify = { $player }-ийн имэйл хаягийг кодгүйгээр баталгаажсан гэж тэмдэглэх үү? Ингэснээр баталгаажуулах имэйл ирээгүй ч бүртгэл нэвтэрч чадна.
+account-force-verified = { $player }-ийн имэйл хаягийг баталгаажсан гэж тэмдэглэлээ.
+force-verify-unavailable = { $player }-ийн бүртгэлийг албадан баталгаажуулах боломжгүй.
+force-verify-failed = { $player }-ийн бүртгэлийг албадан баталгаажуулж чадсангүй.

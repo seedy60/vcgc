@@ -343,3 +343,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Remover conta
+no-users-to-remove = Nenhuma conta disponível para remover.
+remove-account-unavailable = A conta de { $player } não está disponível para remoção.
+remove-account-failed = Não foi possível remover a conta de { $player }.
+confirm-remove-account = Excluir permanentemente a conta de { $player } e todos os dados associados? Esta ação não pode ser desfeita.
+account-removed = A conta de { $player } e todos os dados associados foram removidos.
+your-account-was-removed = Sua conta foi removida pelo proprietário do servidor.
+
+# Force email verification (admins)
+force-verify-account = Forçar verificação da conta
+no-unverified-accounts = Nenhuma conta com endereço de email não verificado.
+confirm-force-verify = Marcar o endereço de email de { $player } como verificado sem um código? Isso permite que a conta entre mesmo se o email de verificação nunca chegou.
+account-force-verified = O endereço de email de { $player } foi marcado como verificado.
+force-verify-unavailable = A conta de { $player } não pode ser verificada à força.
+force-verify-failed = Não foi possível forçar a verificação da conta de { $player }.

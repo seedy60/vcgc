@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Susa i-akhawunti
+no-users-to-remove = Azikho ama-akhawunti angasuswa.
+remove-account-unavailable = I-akhawunti ka-{ $player } ayitholakali ukuze isuswe.
+remove-account-failed = Ayikwazanga ukususa i-akhawunti ka-{ $player }.
+confirm-remove-account = Susa unomphela i-akhawunti ka-{ $player } kanye nayo yonke idatha ehlobene? Lesi senzo asikwazi ukuhlehliswa.
+account-removed = I-akhawunti ka-{ $player } kanye nayo yonke idatha ehlobene isusiwe.
+your-account-was-removed = I-akhawunti yakho isuswe umnikazi weseva.
+
+# Force email verification (admins)
+force-verify-account = Phoqelela ukuqinisekisa i-akhawunti
+no-unverified-accounts = Azikho ama-akhawunti anekheli ye-imeyili engaqinisekisiwe.
+confirm-force-verify = Maka ikheli le-imeyili lika-{ $player } njengeliqinisekisiwe ngaphandle kwekhodi? Lokhu kuzovumela i-akhawunti ukuthi ingene ngisho noma i-imeyili yokuqinisekisa ingakafiki.
+account-force-verified = Ikheli le-imeyili lika-{ $player } limakwe njengeliqinisekisiwe.
+force-verify-unavailable = I-akhawunti ka-{ $player } ayikwazi ukuqinisekiswa ngempoqo.
+force-verify-failed = Ayikwazanga ukuqinisekisa i-akhawunti ka-{ $player } ngempoqo.

@@ -402,3 +402,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Ta bort konto
+no-users-to-remove = Inga konton tillgängliga att ta bort.
+remove-account-unavailable = Kontot { $player } kan inte tas bort.
+remove-account-failed = Det gick inte att ta bort kontot { $player }.
+confirm-remove-account = Ta bort kontot { $player } och alla tillhörande data permanent? Detta kan inte ångras.
+account-removed = Kontot { $player } och alla tillhörande data har tagits bort.
+your-account-was-removed = Ditt konto har tagits bort av serverägaren.
+
+# Force email verification (admins)
+force-verify-account = Tvinga kontoverifiering
+no-unverified-accounts = Inga konton med overifierade e-postadresser.
+confirm-force-verify = Markera { $player }:s e-postadress som verifierad utan kod? Kontot kan då logga in även om verifieringsmejlet aldrig kom fram.
+account-force-verified = { $player }:s e-postadress har markerats som verifierad.
+force-verify-unavailable = Kontot { $player } kan inte tvingas verifieras.
+force-verify-failed = Det gick inte att tvinga verifiering av kontot { $player }.

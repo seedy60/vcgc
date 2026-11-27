@@ -442,3 +442,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = Удалить аккаунт
+no-users-to-remove = Нет аккаунтов для удаления.
+remove-account-unavailable = Аккаунт { $player } недоступен для удаления.
+remove-account-failed = Не удалось удалить аккаунт { $player }.
+confirm-remove-account = Навсегда удалить аккаунт { $player } и все связанные данные? Это действие нельзя отменить.
+account-removed = Аккаунт { $player } и все связанные данные удалены.
+your-account-was-removed = Ваш аккаунт удалён владельцем сервера.
+
+# Force email verification (admins)
+force-verify-account = Принудительно подтвердить аккаунт
+no-unverified-accounts = Нет аккаунтов с неподтверждённым адресом электронной почты.
+confirm-force-verify = Отметить адрес электронной почты { $player } как подтверждённый без кода? Аккаунт сможет войти, даже если письмо с подтверждением так и не пришло.
+account-force-verified = Адрес электронной почты { $player } отмечен как подтверждённый.
+force-verify-unavailable = Аккаунт { $player } нельзя подтвердить принудительно.
+force-verify-failed = Не удалось принудительно подтвердить аккаунт { $player }.

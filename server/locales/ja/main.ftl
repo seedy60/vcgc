@@ -390,3 +390,21 @@ email-change-code-invalid = That confirmation code is invalid or expired.
 email-change-code-expired = That confirmation code has expired. Request a new one.
 email-change-code-locked = Too many incorrect attempts. Request a new confirmation code.
 account-settings = Account settings
+
+# Account removal (server owner only)
+
+remove-account = アカウントを削除
+no-users-to-remove = 削除できるアカウントがありません。
+remove-account-unavailable = { $player } のアカウントは削除できません。
+remove-account-failed = { $player } のアカウントを削除できませんでした。
+confirm-remove-account = { $player } のアカウントと関連するすべてのデータを完全に削除しますか？この操作は元に戻せません。
+account-removed = { $player } のアカウントと関連するすべてのデータを削除しました。
+your-account-was-removed = サーバー所有者によってアカウントが削除されました。
+
+# Force email verification (admins)
+force-verify-account = アカウントを強制認証
+no-unverified-accounts = メールアドレスが未認証のアカウントはありません。
+confirm-force-verify = { $player } のメールアドレスをコードなしで認証済みにしますか？認証メールが届かなかった場合でもログインできるようになります。
+account-force-verified = { $player } のメールアドレスを認証済みにしました。
+force-verify-unavailable = { $player } のアカウントは強制認証できません。
+force-verify-failed = { $player } のアカウントを強制認証できませんでした。

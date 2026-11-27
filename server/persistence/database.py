@@ -809,6 +809,29 @@ class Database:
             cursor.execute(f"SELECT {self._USER_COLUMNS} FROM users WHERE approved = 0")
         return [self._user_from_row(row) for row in cursor.fetchall()]
 
+    def get_unverified_users(self, exclude_banned: bool = True) -> list[UserRecord]:
+        """Get accounts whose email address is still unverified.
+
+        Args:
+            exclude_banned: If True (default), excludes banned users.
+
+        Returns:
+            List of UserRecords with an unverified email address.
+        """
+        cursor = self._get_conn().cursor()
+        query = (
+            f"SELECT {self._USER_COLUMNS} FROM users "
+            "WHERE email_verified = 0 AND email IS NOT NULL AND email != ''"
+        )
+        if exclude_banned:
+            cursor.execute(
+                query + " AND trust_level > ? ORDER BY username",
+                (TrustLevel.BANNED.value,),
+            )
+        else:
+            cursor.execute(query + " ORDER BY username")
+        return [self._user_from_row(row) for row in cursor.fetchall()]
+
     def get_banned_users(self) -> list[UserRecord]:
         """Get all banned users.
 
@@ -852,6 +875,56 @@ class Database:
         cursor.execute("DELETE FROM users WHERE lower(username) = lower(?)", (username,))
         self._get_conn().commit()
         return cursor.rowcount > 0
+
+    def delete_user_completely(self, username: str) -> bool:
+        """Delete a user account and every record associated with it.
+
+        Removes the account row, transcriber assignments, pending email
+        tokens, refresh tokens, saved tables, ratings, and the player's game
+        result entries. Game results left without any players are removed as
+        well so no orphaned match records remain.
+
+        Args:
+            username: Username to delete.
+
+        Returns:
+            True if the user was found and deleted.
+        """
+        cursor = self._get_conn().cursor()
+        cursor.execute(
+            "SELECT id, uuid FROM users WHERE lower(username) = lower(?)",
+            (username,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return False
+
+        user_id = row["id"]
+        player_id = row["uuid"]
+
+        cursor.execute("DELETE FROM transcriber_assignments WHERE user_id = ?", (user_id,))
+        cursor.execute("DELETE FROM email_tokens WHERE lower(username) = lower(?)", (username,))
+        cursor.execute("DELETE FROM refresh_tokens WHERE lower(username) = lower(?)", (username,))
+        cursor.execute("DELETE FROM saved_tables WHERE lower(username) = lower(?)", (username,))
+
+        cursor.execute(
+            "SELECT DISTINCT result_id FROM game_result_players WHERE player_id = ?",
+            (player_id,),
+        )
+        result_ids = [result_row[0] for result_row in cursor.fetchall()]
+        cursor.execute("DELETE FROM game_result_players WHERE player_id = ?", (player_id,))
+        for result_id in result_ids:
+            cursor.execute(
+                "SELECT COUNT(*) FROM game_result_players WHERE result_id = ?",
+                (result_id,),
+            )
+            if cursor.fetchone()[0] == 0:
+                cursor.execute("DELETE FROM game_results WHERE id = ?", (result_id,))
+
+        cursor.execute("DELETE FROM player_ratings WHERE player_id = ?", (player_id,))
+        cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        self._get_conn().commit()
+        return True
 
     def get_non_admin_users(self, exclude_banned: bool = True) -> list[UserRecord]:
         """Get all approved users who are not admins (trust_level < ADMIN).
