@@ -49,11 +49,49 @@ class GameScoresMixin:
             spectator_names = Localization.format_list_and(user.locale, spectators)
             user.speak_l("table-spectators", spectators=spectator_names)
 
+    def _score_target_label(self, locale: str) -> str | None:
+        """Return the localized target/winning-score option label, if any.
+
+        Reusing each game's option metadata keeps the wording and value type
+        correct for games that call it "target score" versus "winning score".
+        """
+        options = getattr(self, "options", None)
+        get_option_metas = getattr(options, "get_option_metas", None)
+        if options is None or not callable(get_option_metas):
+            return None
+
+        try:
+            option_metas = get_option_metas()
+        except (AttributeError, TypeError, ValueError):
+            return None
+        if not isinstance(option_metas, dict):
+            return None
+
+        for option_name in (
+            "winning_score",
+            "target_score",
+            "score_to_win",
+            "target_points",
+        ):
+            meta = option_metas.get(option_name)
+            value = getattr(options, option_name, None)
+            if meta is None or isinstance(value, bool) or not isinstance(value, int):
+                continue
+            try:
+                return meta.get_label(locale, value)
+            except (AttributeError, TypeError, ValueError):
+                return f"{option_name.replace('_', ' ').title()}: {value}"
+        return None
+
     def _action_check_scores(self, player: "Player", action_id: str) -> None:
-        """Announce scores briefly."""
+        """Announce the winning score and current scores briefly."""
         user = self.get_user(player)
         if not user:
             return
+
+        target_label = self._score_target_label(user.locale)
+        if target_label:
+            user.speak(target_label)
 
         if self.team_manager.teams:
             user.speak(self.team_manager.format_scores_brief(user.locale))
@@ -61,13 +99,18 @@ class GameScoresMixin:
             user.speak_l("no-scores-available")
 
     def _action_check_scores_detailed(self, player: "Player", action_id: str) -> None:
-        """Show detailed scores in a status box."""
+        """Show the winning score and detailed scores in a status box."""
         user = self.get_user(player)
         if not user:
             return
 
+        lines = []
+        target_label = self._score_target_label(user.locale)
+        if target_label:
+            lines.append(target_label)
+
         if self.team_manager.teams:
-            lines = self.team_manager.format_scores_detailed(user.locale)
-            self.status_box(player, lines)
+            lines.extend(self.team_manager.format_scores_detailed(user.locale))
         else:
-            self.status_box(player, [Localization.get(user.locale, "no-scores-available")])
+            lines.append(Localization.get(user.locale, "no-scores-available"))
+        self.status_box(player, lines)

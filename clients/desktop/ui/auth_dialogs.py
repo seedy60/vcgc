@@ -206,7 +206,7 @@ class AccountEmailDialog(wx.Dialog):
 
 
 class RegistrationDialog(wx.Dialog):
-    """Create an account and verify its email address in one flow."""
+    """Create an account, verifying email only when the server uses it."""
 
     def __init__(
         self,
@@ -227,6 +227,7 @@ class RegistrationDialog(wx.Dialog):
         self.created_username = ""
         self.created_email = ""
         self.created_password = ""
+        self.created_approved = True
         self._create_ui()
         self.CenterOnParent()
         self.Bind(wx.EVT_CHAR_HOOK, self.on_key)
@@ -246,8 +247,8 @@ class RegistrationDialog(wx.Dialog):
         self.instructions = wx.StaticText(
             panel,
             label=(
-                "Enter an email address. The server will send a one-time code "
-                "to verify the account before you can log in."
+                "Enter an email address if this server uses email verification. "
+                "Leave it blank if email verification is disabled."
             ),
         )
         outer.Add(self.instructions, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
@@ -331,7 +332,7 @@ class RegistrationDialog(wx.Dialog):
             wx.MessageBox("Username cannot be empty.", "Validation Error", wx.OK | wx.ICON_ERROR)
             self.username_input.SetFocus()
             return False
-        if not EMAIL_PATTERN.fullmatch(email):
+        if email and not EMAIL_PATTERN.fullmatch(email):
             wx.MessageBox("Enter a valid email address.", "Validation Error", wx.OK | wx.ICON_ERROR)
             self.email_input.SetFocus()
             return False
@@ -356,16 +357,16 @@ class RegistrationDialog(wx.Dialog):
             if self._session:
                 self._session.close()
             self._session = AuthFlowSession(self.server_url, ssl_context=self.ssl_context)
-            self._session.send(
-                {
-                    "type": "register",
-                    "username": username,
-                    "password": password,
-                    "email": email,
-                }
-            )
+            register_packet = {
+                "type": "register",
+                "username": username,
+                "password": password,
+            }
+            if email:
+                register_packet["email"] = email
+            self._session.send(register_packet)
             response = self._session.receive(
-                {"registration_pending", "registration_error"}
+                {"registration_pending", "registration_complete", "registration_error"}
             )
         except AuthFlowError as exc:
             _show_error(self, "Create Account", str(exc))
@@ -378,6 +379,16 @@ class RegistrationDialog(wx.Dialog):
         self.created_username = username
         self.created_email = email
         self.created_password = password
+
+        if response.get("type") == "registration_complete":
+            # The server did not use an email address for this account, so do
+            # not save or report one locally.
+            self.created_email = ""
+            self.created_approved = bool(response.get("approved", True))
+            self._session.close()
+            self._session = None
+            self.EndModal(wx.ID_OK)
+            return
         self.pending_label.SetLabel(response.get("message", "Enter the verification code."))
         self.form_panel.Hide()
         self.verify_panel.Show()
@@ -404,6 +415,7 @@ class RegistrationDialog(wx.Dialog):
             _show_error(self, "Verify Email", str(exc))
             return
         if response.get("type") == "email_verified":
+            self.created_approved = bool(response.get("approved", True))
             self._session.close()
             self._session = None
             self.EndModal(wx.ID_OK)
@@ -439,6 +451,7 @@ class RegistrationDialog(wx.Dialog):
             "username": self.created_username,
             "email": self.created_email,
             "password": self.created_password,
+            "approved": self.created_approved,
         }
 
 

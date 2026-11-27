@@ -55,7 +55,7 @@ class LoginDialog(wx.Dialog):
         sizer = wx.BoxSizer(wx.VERTICAL)
 
         # Title
-        title = wx.StaticText(self.panel, label="PlayPalace 11.")
+        title = wx.StaticText(self.panel, label="PlayPalace 2523.")
         title_font = title.GetFont()
         title_font.PointSize += 4
         title_font = title_font.Bold()
@@ -571,7 +571,7 @@ class LoginDialog(wx.Dialog):
             # If No, return to file browser
 
     def on_create_account(self, event):
-        """Create an account on the selected server and verify its email."""
+        """Create an account on the selected server."""
         server_id = self._get_server_id_for_selection()
         if not server_id:
             wx.MessageBox(
@@ -608,14 +608,20 @@ class LoginDialog(wx.Dialog):
                 self._populate_tree(
                     select_server_id=server_id, select_account_id=account_id
                 )
+                if not account.get("approved", True):
+                    message = "Account created. It is waiting for administrator approval."
+                elif account.get("email"):
+                    message = "Account created and email verified. You can now log in."
+                else:
+                    message = "Account created. You can now log in."
                 wx.MessageBox(
-                    "Account created and email verified. You can now log in.",
+                    message,
                     "Create Account",
                     wx.OK | wx.ICON_INFORMATION,
                 )
             else:
                 wx.MessageBox(
-                    "The account was verified, but the local profile could not be saved.",
+                    "The account was created, but the local profile could not be saved.",
                     "Create Account",
                     wx.OK | wx.ICON_WARNING,
                 )

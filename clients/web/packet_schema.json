@@ -2080,6 +2080,37 @@
         "title": "RefreshSessionSuccessPacket",
         "type": "object"
       },
+      "RegistrationCompletePacket": {
+        "additionalProperties": false,
+        "description": "Registration finished without an email verification step.",
+        "properties": {
+          "approved": {
+            "default": false,
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "const": "registration_complete",
+            "default": "registration_complete",
+            "title": "Type",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "title": "RegistrationCompletePacket",
+        "type": "object"
+      },
       "RegistrationErrorPacket": {
         "additionalProperties": false,
         "properties": {
@@ -2501,6 +2532,7 @@
         "pong": "#/$defs/PongPacket",
         "refresh_session_failure": "#/$defs/RefreshSessionFailurePacket",
         "refresh_session_success": "#/$defs/RefreshSessionSuccessPacket",
+        "registration_complete": "#/$defs/RegistrationCompletePacket",
         "registration_error": "#/$defs/RegistrationErrorPacket",
         "registration_pending": "#/$defs/RegistrationPendingPacket",
         "registration_required": "#/$defs/RegistrationRequiredPacket",
@@ -2535,6 +2567,9 @@
       },
       {
         "$ref": "#/$defs/RegistrationPendingPacket"
+      },
+      {
+        "$ref": "#/$defs/RegistrationCompletePacket"
       },
       {
         "$ref": "#/$defs/EmailVerificationRequiredPacket"

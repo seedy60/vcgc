@@ -33,6 +33,18 @@ def test_navigation_updates_current_buffer():
     assert buffers.get_current_buffer_name() == "chat"
 
 
+def test_set_current_buffer_by_name():
+    buffers = BufferSystem()
+    buffers.create_buffer("all")
+    buffers.create_buffer("table")
+    buffers.create_buffer("chats")
+
+    buffers.set_current_buffer("chats")
+    assert buffers.get_current_buffer_name() == "chats"
+    buffers.set_current_buffer("missing")
+    assert buffers.get_current_buffer_name() == "chats"
+
+
 def test_move_in_buffer_traverses_messages():
     buffers = BufferSystem()
     buffers.create_buffer("all")

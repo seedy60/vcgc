@@ -88,6 +88,11 @@ class BufferSystem:
             return self.buffer_order[self.current_buffer_index]
         return ""
 
+    def set_current_buffer(self, name: str) -> None:
+        """Select a buffer by name if it exists."""
+        if name in self.buffer_order:
+            self.current_buffer_index = self.buffer_order.index(name)
+
     def move_in_buffer(self, direction: str) -> None:
         """
         Navigate through messages in the current buffer.

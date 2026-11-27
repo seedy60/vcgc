@@ -1,5 +1,5 @@
 """
-Play Palace v11 Client
+Play Palace 2523 Client
 
 A wxPython-based client for Play Palace with websocket support.
 Features:
@@ -13,9 +13,17 @@ import wx
 from ui import MainWindow
 from ui.login_dialog import LoginDialog
 
+try:
+    import wxdarkmode
+except ImportError:  # pragma: no cover - dependency is optional at runtime
+    wxdarkmode = None
+
 
 def main():
-    """Main entry point for the Play Palace v9 client."""
+    """Main entry point for the Play Palace 2523 client."""
+    if wxdarkmode is not None:
+        # Must run before wx.App so the first HWND is created with dark styling.
+        wxdarkmode.enable(mode="dark")
     app = wx.App(False)
 
     # Show login dialog

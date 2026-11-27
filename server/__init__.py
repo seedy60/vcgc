@@ -1,1 +1,1 @@
-"""PlayPalace v11 Server."""
+"""PlayPalace 2523 Server."""

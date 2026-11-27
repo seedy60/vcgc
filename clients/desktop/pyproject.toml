@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "playpalace-client"
-version = "11.0.0"
-description = "PlayPalace v11 Game Client"
+version = "2523"
+description = "PlayPalace 2523 Game Client"
 requires-python = ">=3.13"
 dependencies = [
     "wxPython>=4.2.5",
@@ -16,6 +16,7 @@ dependencies = [
     "jsonschema>=4.21",
     "markdown>=3.5",
     "nh3>=0.2.15",
+    "accessible-wxpython-darkmode>=1.0.0",
 ]
 
 [project.scripts]
@@ -26,6 +27,7 @@ packages = ["."]
 
 [tool.uv.sources]
 sound-lib = { git = "https://github.com/samtupy/sound_lib_macos_fixes.git" }
+accessible-wxpython-darkmode = { git = "https://github.com/alexoloopios/accessible-wxpython-darkmode.git" }
 
 [dependency-groups]
 dev = [

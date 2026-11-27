@@ -53,7 +53,7 @@ from .documents.manager import DocumentManager
 from ..network.packet_models import CLIENT_TO_SERVER_PACKET_ADAPTER
 
 
-VERSION = "11.0.0"
+VERSION = "2523"
 BOOTSTRAP_WARNING_ENV = "PLAYPALACE_SUPPRESS_BOOTSTRAP_WARNING"
 PACKET_LOGGER = logging.getLogger("playpalace.packets")
 LOG = logging.getLogger("playpalace.server")
@@ -126,7 +126,7 @@ def _ensure_var_server_dir() -> Path:
 
 class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
     """
-    Main PlayPalace v11 server.
+    Main PlayPalace 2523 server.
 
     Coordinates all components: network, auth, tables, games, and persistence.
     """
@@ -279,8 +279,9 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
             )
         else:
             LOG.warning(
-                "SMTP is not configured; account registration and email password "
-                "recovery are unavailable. Configure [smtp] in config.toml."
+                "SMTP is not configured; email verification and email password "
+                "recovery are unavailable. Accounts can still be created without "
+                "an email address."
             )
 
         # Initialize trust levels for users
@@ -1636,17 +1637,40 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
             return
 
         raw_email = packet.get("email")
+
+        # Servers without SMTP do not verify email addresses. Registration is
+        # still available, but there is no address to collect or code to send.
+        if self._email_service is None or self._email_tokens is None:
+            approved = self._auto_approve_new_accounts
+            if not self._auth.register(
+                username,
+                password,
+                approved=approved,
+                locale=locale,
+            ):
+                await client.send({
+                    "type": "registration_error",
+                    "message": Localization.get(locale, "registration-username-taken"),
+                })
+                return
+            if not approved:
+                self._notify_admins("account-request", "accountrequest.ogg")
+            await client.send({
+                "type": "registration_complete",
+                "username": username,
+                "approved": approved,
+                "message": (
+                    ""
+                    if approved
+                    else Localization.get(locale, "registration-success")
+                ),
+            })
+            return
+
         email = self._normalize_email(raw_email)
         if email is None:
             key = "registration-email-required" if not raw_email else "registration-email-invalid"
             await client.send({"type": "registration_error", "message": Localization.get(locale, key)})
-            return
-
-        if self._email_service is None or self._email_tokens is None:
-            await client.send({
-                "type": "registration_error",
-                "message": Localization.get(locale, "registration-email-unavailable"),
-            })
             return
 
         # Email accounts start unverified. Admin approval is applied after the

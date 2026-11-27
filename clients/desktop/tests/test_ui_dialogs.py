@@ -1,6 +1,7 @@
 import pytest
 import wx
 
+from ui import auth_dialogs
 from ui.auth_dialogs import AccountEmailDialog, PasswordRecoveryDialog, RegistrationDialog
 from ui.login_dialog import LoginDialog
 from ui.server_manager import AccountEditorDialog, ServerEditorDialog
@@ -276,6 +277,80 @@ def test_registration_dialog_builds(wx_app):
     try:
         assert dlg.register_btn.IsEnabled()
         assert not dlg.verify_panel.IsShown()
+    finally:
+        dlg.Destroy()
+
+
+def test_registration_dialog_allows_blank_email(wx_app, monkeypatch):
+    """Servers without email verification can be used without an address."""
+    dlg = RegistrationDialog(
+        None,
+        server_url="ws://localhost:8000",
+        server_name="Localhost",
+    )
+    messages = []
+    monkeypatch.setattr(
+        auth_dialogs.wx,
+        "MessageBox",
+        lambda *args, **kwargs: messages.append(args),
+    )
+    try:
+        dlg.username_input.SetValue("alice")
+        dlg.email_input.SetValue("")
+        dlg.password_input.SetValue("password123")
+        dlg.confirm_input.SetValue("password123")
+
+        assert dlg._validate_form() is True
+        assert messages == []
+    finally:
+        dlg.Destroy()
+
+
+def test_registration_dialog_completes_without_verification(wx_app, monkeypatch):
+    """A no-email server returns registration_complete, not a code prompt."""
+    class FakeSession:
+        def __init__(self, *args, **kwargs):
+            self.sent = []
+            self.closed = False
+
+        def send(self, packet):
+            self.sent.append(packet)
+
+        def receive(self, expected_types):
+            return {"type": "registration_complete", "approved": True}
+
+        def close(self):
+            self.closed = True
+
+    sessions = []
+    monkeypatch.setattr(
+        auth_dialogs,
+        "AuthFlowSession",
+        lambda *args, **kwargs: sessions.append(FakeSession()) or sessions[-1],
+    )
+    monkeypatch.setattr(auth_dialogs.wx, "MessageBox", lambda *args, **kwargs: None)
+    ended = []
+    dlg = RegistrationDialog(None, server_url="ws://localhost:8000")
+    monkeypatch.setattr(dlg, "EndModal", lambda code: ended.append(code))
+    try:
+        dlg.username_input.SetValue("alice")
+        dlg.email_input.SetValue("ignored@example.com")
+        dlg.password_input.SetValue("password123")
+        dlg.confirm_input.SetValue("password123")
+        dlg.on_register(None)
+
+        assert sessions[-1].sent == [
+            {
+                "type": "register",
+                "username": "alice",
+                "password": "password123",
+                "email": "ignored@example.com",
+            }
+        ]
+        assert dlg.created_email == ""
+        assert dlg.created_approved is True
+        assert sessions[-1].closed is True
+        assert ended == [wx.ID_OK]
     finally:
         dlg.Destroy()
 

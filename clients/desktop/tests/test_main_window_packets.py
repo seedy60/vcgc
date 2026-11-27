@@ -2,6 +2,7 @@ import types
 
 import pytest
 
+from buffer_system import BufferSystem
 from ui import main_window as main_mod
 
 
@@ -295,6 +296,59 @@ def test_on_app_activate_ignores_app_deactivation(monkeypatch):
     main_mod.MainWindow.on_app_activate(window, event)
 
     assert calls == []
+
+
+class StubHistoryControl:
+    def __init__(self):
+        self.value = ""
+        self.insertion_point = 0
+
+    def GetValue(self):
+        return self.value
+
+    def AppendText(self, text):
+        self.value += text
+
+    def GetInsertionPoint(self):
+        return self.insertion_point
+
+    def SetInsertionPoint(self, position):
+        self.insertion_point = position
+
+
+def test_history_tab_click_preserves_non_chat_buffer():
+    window = main_mod.MainWindow.__new__(main_mod.MainWindow)
+    window.buffer_system = BufferSystem()
+    for buffer_name in ("all", "table", "chats", "activity", "misc"):
+        window.buffer_system.create_buffer(buffer_name)
+    window._syncing_history_tab = False
+    events = []
+
+    window.history_notebook = types.SimpleNamespace(GetSelection=lambda: 0)
+    window.buffer_system.set_current_buffer("activity")
+    window.on_history_tab_changed(types.SimpleNamespace(Skip=lambda: events.append("skip")))
+    assert window.buffer_system.get_current_buffer_name() == "activity"
+
+    window.history_notebook = types.SimpleNamespace(GetSelection=lambda: 1)
+    window.on_history_tab_changed(types.SimpleNamespace(Skip=lambda: events.append("skip")))
+    assert window.buffer_system.get_current_buffer_name() == "chats"
+    assert events == ["skip", "skip"]
+
+
+def test_add_history_routes_game_and_chat_to_separate_tabs():
+    window = main_mod.MainWindow.__new__(main_mod.MainWindow)
+    window.buffer_system = BufferSystem()
+    for buffer_name in ("all", "table", "chats", "activity", "misc"):
+        window.buffer_system.create_buffer(buffer_name)
+    window.history_text = StubHistoryControl()
+    window.chat_history_text = StubHistoryControl()
+    window.speaker = types.SimpleNamespace(speak=lambda *args, **kwargs: None)
+
+    window.add_history("Alice played a card.", "table", speak_aloud=False)
+    window.add_history("Bob: hello", "chats", speak_aloud=False)
+
+    assert window.history_text.value == "Alice played a card.\n"
+    assert window.chat_history_text.value == "Bob: hello\n"
 
 
 def test_on_server_status_records_last_message():

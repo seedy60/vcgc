@@ -53,6 +53,18 @@ class TestMileByMileGameUnit:
         assert game.options.round_distance == 700
         assert game.options.winning_score == 3000
 
+    def test_check_status_announces_winning_score(self):
+        game = MileByMileGame(options=MileByMileOptions(winning_score=3000))
+        user = MockUser("Alice")
+        player = game.add_player("Alice", user)
+        game.add_player("Bob", MockUser("Bob"))
+        game.on_start()
+        user.clear_messages()
+
+        game._action_check_status(player, "check_status")
+
+        assert "3,000" in " ".join(user.get_spoken_messages())
+
     def test_always_discard_option_localizes_in_english(self):
         """The always-discard option strings should resolve in English."""
         assert (

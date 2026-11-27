@@ -544,6 +544,18 @@ class DummyScoresGame(GameScoresMixin):
         self.status_boxes.append((player.id, lines))
 
 
+class DummyScoreOptionMeta:
+    def get_label(self, locale: str, value: int) -> str:
+        return f"Winning score: {value}"
+
+
+class DummyScoreOptions:
+    winning_score = 50
+
+    def get_option_metas(self):
+        return {"winning_score": DummyScoreOptionMeta()}
+
+
 def test_whose_turn_announces_player():
     user = StubUser()
     team_manager = DummyTeamManager(has_teams=False)
@@ -555,6 +567,22 @@ def test_whose_turn_announces_player():
     game._action_whose_turn(player, "turn")
 
     assert ("speak_l", "game-turn-start", "misc", {"player": "Bob"}) in user.spoken
+
+
+def test_check_scores_announces_winning_score_when_available():
+    user = StubUser()
+    team_manager = DummyTeamManager(has_teams=True, brief="scores", detailed=["scores detailed"])
+    game = DummyScoresGame(team_manager, {"p1": user})
+    game.options = DummyScoreOptions()
+    player = Player(id="p1", name="Alice")
+    game.players = [player]
+
+    game._action_check_scores(player, "check")
+    game._action_check_scores_detailed(player, "check_detailed")
+
+    assert ("speak", "Winning score: 50", "misc") in user.spoken
+    assert ("speak", "scores", "misc") in user.spoken
+    assert game.status_boxes[0][1] == ["Winning score: 50", "scores detailed"]
 
 
 def test_check_scores_uses_team_manager(monkeypatch):

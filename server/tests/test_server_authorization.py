@@ -218,6 +218,27 @@ async def test_register_sends_verification_email(server):
 
 
 @pytest.mark.asyncio
+async def test_register_without_email_when_smtp_disabled(server):
+    """Email is optional when the server does not perform email verification."""
+    server._auto_approve_new_accounts = True
+    auth = DummyAuth(register_result=True)
+    server._auth = auth
+    client = DummyClient()
+
+    await server._handle_register(
+        client, {"username": "noemail", "password": "validpass"}
+    )
+
+    assert auth.calls["register"] == [("noemail", "validpass")]
+    assert client.sent[-1] == {
+        "type": "registration_complete",
+        "username": "noemail",
+        "approved": True,
+        "message": "",
+    }
+
+
+@pytest.mark.asyncio
 async def test_register_rejects_duplicate_username(server):
     server._db = SimpleNamespace(get_user_count=lambda: 0)
     auth = DummyAuth(register_result=False)

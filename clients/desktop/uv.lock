@@ -22,6 +22,14 @@ wheels = [
 ]
 
 [[package]]
+name = "accessible-wxpython-darkmode"
+version = "1.0.0"
+source = { git = "https://github.com/alexoloopios/accessible-wxpython-darkmode.git#45235b46f002bfc6c0a6fbcdbd5c40248b517024" }
+dependencies = [
+    { name = "wxpython" },
+]
+
+[[package]]
 name = "altgraph"
 version = "0.17.5"
 source = { registry = "https://pypi.org/simple" }
@@ -367,10 +375,11 @@ wheels = [
 
 [[package]]
 name = "playpalace-client"
-version = "11.0.0"
+version = "2523"
 source = { editable = "." }
 dependencies = [
     { name = "accessible-output2" },
+    { name = "accessible-wxpython-darkmode" },
     { name = "jsonschema" },
     { name = "markdown" },
     { name = "nh3" },
@@ -391,6 +400,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "accessible-output2", specifier = ">=0.16" },
+    { name = "accessible-wxpython-darkmode", git = "https://github.com/alexoloopios/accessible-wxpython-darkmode.git" },
     { name = "jsonschema", specifier = ">=4.21" },
     { name = "markdown", specifier = ">=3.5" },
     { name = "nh3", specifier = ">=0.2.15" },

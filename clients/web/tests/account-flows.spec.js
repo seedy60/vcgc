@@ -73,6 +73,39 @@ test("registration sends a verification code and completes email verification", 
   ]);
 });
 
+test("registration can finish without an email when verification is disabled", async ({
+  page,
+}) => {
+  const received = [];
+  await mockServer(page, (packet, ws) => {
+    received.push(packet);
+    if (packet.type === "register") {
+      expect(packet.username).toBe("noemailuser");
+      expect(packet.email).toBeUndefined();
+      send(ws, {
+        type: "registration_complete",
+        username: packet.username,
+        approved: true,
+        message: "",
+      });
+    }
+  });
+
+  await page.goto("/");
+  await waitForLogin(page);
+  await page.locator("#create-account-btn").click();
+
+  const dialog = page.locator("#account-flow-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.locator("#flow-username").fill("noemailuser");
+  await dialog.locator("#flow-password").fill("secret123");
+  await dialog.locator("#account-flow-submit").click();
+
+  await expect(dialog).not.toBeVisible();
+  await expect(page.locator("#status")).toContainText("Account created");
+  expect(received.map((packet) => packet.type)).toEqual(["register"]);
+});
+
 test("email verification opens from a login challenge and completes", async ({
   page,
 }) => {

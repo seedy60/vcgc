@@ -23,7 +23,7 @@ const DEFAULT_AMBIENCE_VOLUME = 100;
 const SESSION_REFRESH_LEEWAY_SECONDS = 60;
 const RECONNECT_WINDOW_MS = 60_000;
 const RECONNECT_RETRY_DELAY_MS = 3_000;
-const DEFAULT_APP_VERSION = "2026.02.17.1";
+const DEFAULT_APP_VERSION = "2523";
 const DEFAULT_WEB_CLIENT_CONFIG = {
   serverUrl: "",
   serverPort: null,
@@ -1599,7 +1599,7 @@ function configureAccountFlow(mode) {
   if (mode === "register") {
     elements.accountFlowTitle.textContent = "Create account";
     elements.accountFlowMessage.textContent =
-      "Enter a username, email address, and password. The server will email a verification code.";
+      "Enter a username and password. Add an email address only if this server uses email verification.";
     show("email", true);
     show("password", true);
     elements.accountFlowSubmit.textContent = "Create account";
@@ -1773,7 +1773,7 @@ async function submitAccountFlow() {
     if (mode === "register") {
       const email = elements.flowEmail.value.trim().toLowerCase();
       const password = elements.flowPassword.value;
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
         setAccountFlowStatus("Enter a valid email address.", { isError: true });
         elements.flowEmail.focus();
         return;
@@ -1783,13 +1783,26 @@ async function submitAccountFlow() {
         elements.flowPassword.focus();
         return;
       }
+      const registerPacket = { type: "register", username, password };
+      if (email) {
+        registerPacket.email = email;
+      }
       const response = await authSendAndWait(
         socket,
-        { type: "register", username, email, password },
-        ["registration_pending", "registration_error"]
+        registerPacket,
+        ["registration_pending", "registration_complete", "registration_error"]
       );
       if (response.type === "registration_error") {
         setAccountFlowStatus(response.message || "Registration failed.", { isError: true });
+        return;
+      }
+      if (response.type === "registration_complete") {
+        closeAccountFlow();
+        elements.username.value = username;
+        elements.password.value = password;
+        elements.rememberMe.checked = true;
+        setStatus(response.message || "Account created. You can now log in.");
+        elements.connectBtn.focus();
         return;
       }
       accountFlow.mode = "register-verify";

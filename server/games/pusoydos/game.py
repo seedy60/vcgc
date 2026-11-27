@@ -1581,6 +1581,10 @@ class PusoyDosGame(Game, TurnTimerMixin):
         user = self.get_user(player)
         if not user:
             return
+        if self.options.game_mode in ("points", "points_elimination"):
+            target_label = self._score_target_label(user.locale)
+            if target_label:
+                user.speak(target_label, buffer="table")
         parts = []
         if self.options.game_mode == "elimination":
             for p in self._playing_players():
@@ -1606,6 +1610,10 @@ class PusoyDosGame(Game, TurnTimerMixin):
         if not user:
             return
         lines = []
+        if self.options.game_mode in ("points", "points_elimination"):
+            target_label = self._score_target_label(user.locale)
+            if target_label:
+                lines.append(target_label)
         if self.options.game_mode == "elimination":
             for p in self._playing_players():
                 wins = p.round_wins

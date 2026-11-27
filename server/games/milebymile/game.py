@@ -713,6 +713,9 @@ class MileByMileGame(Game):
 
         locale = user.locale
         none_str = Localization.get(locale, "milebymile-none")
+        target_label = self._score_target_label(locale)
+        if target_label:
+            user.speak(target_label)
 
         for team_idx, race_state in self.iter_teams():
             name = self.get_team_name(team_idx)
@@ -758,6 +761,9 @@ class MileByMileGame(Game):
         locale = user.locale
         none_str = Localization.get(locale, "milebymile-none")
         lines = []
+        target_label = self._score_target_label(locale)
+        if target_label:
+            lines.append(target_label)
 
         for team_idx, race_state in self.iter_teams():
             name = self.get_team_name(team_idx)

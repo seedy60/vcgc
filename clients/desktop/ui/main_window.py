@@ -77,7 +77,7 @@ class MainWindow(wx.Frame):
 
         super().__init__(
             parent=None,
-            title="PlayPalace 11",
+            title="PlayPalace 2523",
             size=self.ui_cfg.window_size,
         )
 
@@ -90,6 +90,9 @@ class MainWindow(wx.Frame):
         self.menu_list = None
         self.chat_input = None
         self.history_text = None
+        self.chat_history_text = None
+        self.history_notebook = None
+        self._syncing_history_tab = False
 
         # Initialize TTS speaker
         self.speaker = auto_output.Auto()
@@ -235,16 +238,40 @@ class MainWindow(wx.Frame):
         self.chat_input = wx.TextCtrl(panel, size=ui_cfg.chat_size, style=wx.TE_PROCESS_ENTER)
         self.chat_input.Bind(wx.EVT_TEXT_ENTER, self.on_chat_enter)
 
-        # History text - accessible but not visible (small size for screen readers)
-        # No word wrap for better screen reader accessibility
+        # Keep gameplay and chat in separate tabs so table events do not bury
+        # conversation. The tab strip is accessible and each page has its own
+        # read-only history control for screen readers.
         self.history_label = wx.StaticText(panel, label="&History")
+        self.history_notebook = wx.Notebook(panel)
+        self.history_notebook.SetName("History views")
+
+        self.game_history_page = wx.Panel(self.history_notebook)
         self.history_text = wx.TextCtrl(
-            panel,
+            self.game_history_page,
             size=ui_cfg.history_size,
             style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP,
         )
-        # Make sure it's accessible to screen readers despite small size
-        self.history_text.SetName("History")
+        self.history_text.SetName("Game log")
+        game_history_sizer = wx.BoxSizer(wx.VERTICAL)
+        game_history_sizer.Add(self.history_text, 1, wx.EXPAND)
+        self.game_history_page.SetSizer(game_history_sizer)
+
+        self.chat_history_page = wx.Panel(self.history_notebook)
+        self.chat_history_text = wx.TextCtrl(
+            self.chat_history_page,
+            size=ui_cfg.history_size,
+            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP,
+        )
+        self.chat_history_text.SetName("Chat history")
+        chat_history_sizer = wx.BoxSizer(wx.VERTICAL)
+        chat_history_sizer.Add(self.chat_history_text, 1, wx.EXPAND)
+        self.chat_history_page.SetSizer(chat_history_sizer)
+
+        self.history_notebook.AddPage(self.game_history_page, "Game log")
+        self.history_notebook.AddPage(self.chat_history_page, "Chat history")
+        self.history_notebook.Bind(
+            wx.EVT_NOTEBOOK_PAGE_CHANGED, self.on_history_tab_changed
+        )
 
         left_sizer = wx.BoxSizer(wx.VERTICAL)
         left_sizer.Add(self.menu_label, 0, wx.ALL, 4)
@@ -252,7 +279,7 @@ class MainWindow(wx.Frame):
 
         right_sizer = wx.BoxSizer(wx.VERTICAL)
         right_sizer.Add(self.history_label, 0, wx.ALL, 4)
-        right_sizer.Add(self.history_text, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 4)
+        right_sizer.Add(self.history_notebook, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 4)
         right_sizer.Add(self.chat_label, 0, wx.ALL, 4)
         right_sizer.Add(self.chat_input, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
 
@@ -519,22 +546,54 @@ class MainWindow(wx.Frame):
     def on_prev_buffer(self, event):
         """Handle [ key to switch to previous buffer."""
         self.buffer_system.previous_buffer()
+        self._show_history_tab_for_buffer(self.buffer_system.get_current_buffer_name())
         self._announce_buffer_info()
 
     def on_next_buffer(self, event):
         """Handle ] key to switch to next buffer."""
         self.buffer_system.next_buffer()
+        self._show_history_tab_for_buffer(self.buffer_system.get_current_buffer_name())
         self._announce_buffer_info()
 
     def on_first_buffer(self, event):
         """Handle Shift+[ to jump to first buffer."""
         self.buffer_system.first_buffer()
+        self._show_history_tab_for_buffer(self.buffer_system.get_current_buffer_name())
         self._announce_buffer_info()
 
     def on_last_buffer(self, event):
         """Handle Shift+] to jump to last buffer."""
         self.buffer_system.last_buffer()
+        self._show_history_tab_for_buffer(self.buffer_system.get_current_buffer_name())
         self._announce_buffer_info()
+
+    def _show_history_tab_for_buffer(self, buffer_name: str) -> None:
+        """Show the tab that contains a buffer without changing navigation state."""
+        notebook = getattr(self, "history_notebook", None)
+        if notebook is None:
+            return
+        target = 1 if buffer_name == "chats" else 0
+        if notebook.GetSelection() == target:
+            return
+        self._syncing_history_tab = True
+        try:
+            notebook.SetSelection(target)
+        finally:
+            self._syncing_history_tab = False
+
+    def on_history_tab_changed(self, event):
+        """Keep buffer navigation aligned with the selected history tab."""
+        if getattr(self, "_syncing_history_tab", False):
+            event.Skip()
+            return
+        notebook = getattr(self, "history_notebook", None)
+        if notebook is not None:
+            current = self.buffer_system.get_current_buffer_name()
+            if notebook.GetSelection() == 1 and current != "chats":
+                self.buffer_system.set_current_buffer("chats")
+            elif notebook.GetSelection() == 0 and current == "chats":
+                self.buffer_system.set_current_buffer("table")
+        event.Skip()
 
     def on_older_message(self, event):
         """Handle , key to move to older message in current buffer."""
@@ -916,9 +975,15 @@ class MainWindow(wx.Frame):
             {"type": "chat", "convo": "global", "message": message, "language": lang}
         )
 
+    def _history_control_for_buffer(self, buffer_name: str):
+        """Return the visible history control that owns a message buffer."""
+        if buffer_name == "chats":
+            return getattr(self, "chat_history_text", None)
+        return getattr(self, "history_text", None)
+
     def add_history(self, text, buffer_name="misc", speak_aloud=True):
         """
-        Add text to the history window and optionally speak it.
+        Add text to the matching history tab and optionally speak it.
 
         Args:
             text: The message to add
@@ -928,29 +993,29 @@ class MainWindow(wx.Frame):
         # Add to buffer system (automatically adds to "all" as well)
         self.buffer_system.add_item(buffer_name, text)
 
-        # Only update UI if current buffer is not muted
-        if not self.buffer_system.is_muted(self.buffer_system.get_current_buffer_name()):
-            current = self.history_text.GetValue()
+        history_control = self._history_control_for_buffer(buffer_name)
+        if history_control is not None:
+            current = history_control.GetValue()
             if current and not current.endswith("\n"):
                 text = "\n" + text
 
             # Save current insertion point to prevent auto-scrolling
-            old_insertion_point = self.history_text.GetInsertionPoint()
+            old_insertion_point = history_control.GetInsertionPoint()
 
-            # Append text to history widget
-            self.history_text.AppendText(text + "\n")
+            # Append text to the matching history tab
+            history_control.AppendText(text + "\n")
 
             # Restore insertion point (prevents auto-scroll to end)
-            self.history_text.SetInsertionPoint(old_insertion_point)
+            history_control.SetInsertionPoint(old_insertion_point)
 
-            # Only speak if speak_aloud is True
-            if speak_aloud:
-                # Speak the text using TTS
-                # Use interrupt=False to queue messages without interrupting
-                try:
-                    self.speaker.speak(text, interrupt=False)
-                except (AttributeError, RuntimeError) as exc:
-                    LOG.debug("Failed to speak history text: %s", exc)
+        # Only speak if requested and this buffer is not muted
+        if speak_aloud and not self.buffer_system.is_muted(buffer_name):
+            # Speak the text using TTS
+            # Use interrupt=False to queue messages without interrupting
+            try:
+                self.speaker.speak(text, interrupt=False)
+            except (AttributeError, RuntimeError) as exc:
+                LOG.debug("Failed to speak history text: %s", exc)
 
     # List/Edit mode switching methods
 
@@ -1365,7 +1430,7 @@ class MainWindow(wx.Frame):
     def on_registration_required(self, packet):
         """Return to login when an account must be created explicitly."""
         message = packet.get("message", "Create an account to continue.")
-        message += "\n\nUse Create Account in the login dialog to register and verify an email address."
+        message += "\n\nUse Create Account in the login dialog to create an account."
         self._return_to_login_after_account_flow(
             message,
             "Account Required",
@@ -1543,6 +1608,8 @@ class MainWindow(wx.Frame):
 
             # Clear history and show window
             self.history_text.Clear()
+            self.chat_history_text.Clear()
+            self.buffer_system.clear_all_buffers()
             self.Show()
 
             # Connect with new credentials
@@ -2268,7 +2335,13 @@ class MainWindow(wx.Frame):
 
     def _set_menu_focus(self) -> None:
         focused = wx.Window.FindFocus()
-        if focused != self.chat_input and focused != self.history_text:
+        protected = {
+            self.chat_input,
+            self.history_text,
+            getattr(self, "chat_history_text", None),
+            getattr(self, "history_notebook", None),
+        }
+        if focused not in protected:
             self.menu_list.SetFocus()
 
     def _rebuild_menu(self, items: list[str], position: int | None) -> None:

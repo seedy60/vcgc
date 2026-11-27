@@ -270,6 +270,20 @@ class TestGameInit:
         assert game.options.game_mode == "elimination"
         assert game.options.rounds_to_win == 2
 
+    def test_check_scores_announces_target_score_in_points_mode(self):
+        game, players = _make_game(
+            4, game_mode="points", target_score=75, instant_wins=False
+        )
+        game.on_start()
+        user = game.get_user(players[0])
+        assert user is not None
+        user.clear_messages()
+
+        game.execute_action(players[0], "check_scores")
+
+        spoken = " ".join(user.get_spoken_messages())
+        assert "75" in spoken
+
 
 class TestDealing:
     def test_4_players_13_cards_each(self):

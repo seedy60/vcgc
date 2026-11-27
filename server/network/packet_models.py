@@ -298,6 +298,15 @@ class RegistrationPendingPacket(BasePacket):
     expires_in: int = 0
 
 
+class RegistrationCompletePacket(BasePacket):
+    """Registration finished without an email verification step."""
+
+    type: Literal["registration_complete"] = "registration_complete"
+    username: str
+    approved: bool = False
+    message: str = ""
+
+
 class EmailVerificationRequiredPacket(BasePacket):
     type: Literal["email_verification_required"] = "email_verification_required"
     username: str
@@ -548,6 +557,7 @@ ServerToClientPacket = Annotated[
         RegistrationRequiredPacket,
         RegistrationErrorPacket,
         RegistrationPendingPacket,
+        RegistrationCompletePacket,
         EmailVerificationRequiredPacket,
         EmailVerifiedPacket,
         EmailVerificationFailedPacket,
@@ -594,6 +604,7 @@ __all__ = [
     "ClientToServerPacket",
     "RegistrationRequiredPacket",
     "RegistrationPendingPacket",
+    "RegistrationCompletePacket",
     "EmailVerificationRequiredPacket",
     "EmailVerifiedPacket",
     "PasswordResetRequestedPacket",
