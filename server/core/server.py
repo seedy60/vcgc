@@ -183,6 +183,10 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
 
         self._virtual_bots = VirtualBotManager(self)
         self._localization_warmup_task: asyncio.Task | None = None
+        # Background work whose completion must not block logins (e.g. retiring
+        # a replaced connection whose peer is gone). Kept referenced so the
+        # event loop does not garbage-collect the tasks mid-flight.
+        self._background_tasks: set[asyncio.Task] = set()
 
         self._username_min_length = DEFAULT_USERNAME_MIN_LENGTH
         self._username_max_length = DEFAULT_USERNAME_MAX_LENGTH
@@ -364,6 +368,12 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
         # Stop WebSocket server
         if self._ws_server:
             await self._ws_server.stop()
+
+        # Do not leave background retirements pending when the loop closes.
+        for task in list(self._background_tasks):
+            task.cancel()
+        if self._background_tasks:
+            await asyncio.gather(*self._background_tasks, return_exceptions=True)
 
         # Close database
         self._db.close()
@@ -1062,38 +1072,99 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
         if exc is not None:
             LOG.warning("Error sending queued message: %s", exc)
 
+    @staticmethod
+    def _log_background_task_exception(task: asyncio.Task) -> None:
+        """Log exceptions from background tasks that must not block a login."""
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            LOG.warning("Error retiring replaced session: %s", exc)
+
     async def _handoff_existing_session(
         self, user: NetworkUser, new_client: ClientConnection
     ) -> None:
-        """Disconnect the existing client session for a user and bind the new connection."""
+        """Disconnect the existing client session for a user and bind the new connection.
+
+        The new connection becomes the live session before the previous socket
+        is retired. Closing a socket whose peer vanished without a trace waits
+        for the websocket close handshake (ten seconds by default), so the
+        replacement login must not wait for it: a client that sees no login
+        response for that long can time out and authenticate or reconnect a
+        second time, which replays the welcome announcement.
+
+        Args:
+            user: User whose session is being handed over.
+            new_client: Connection that just authenticated.
+        """
         old_client = user.connection
-        # A client can authorize twice on the same socket when a slow refresh
-        # response makes it fall back to a password authorize. Handing a
-        # connection off to itself would tell the user they are already logged
-        # in and close the session they just established.
-        if old_client and old_client is not new_client:
-            old_client.replaced = True
-            try:
-                await old_client.send(
-                    {
-                        "type": "disconnect",
-                        "reconnect": False,
-                        "show_message": True,
-                        "return_to_login": True,
-                        "message": Localization.get(user.locale, "already-logged-in"),
-                    }
-                )
-            except (OSError, RuntimeError, websockets.exceptions.ConnectionClosed) as exc:
-                LOG.debug("Failed to notify replaced session: %s", exc)
-            try:
-                await old_client.close()
-            except (OSError, RuntimeError, websockets.exceptions.ConnectionClosed) as exc:
-                LOG.debug("Failed to close replaced session: %s", exc)
         new_client.username = user.username
         new_client.authenticated = True
         if self._ws_server:
             self._ws_server.register_username(new_client)
         user.set_connection(new_client)
+
+        # A client can authorize twice on the same socket when a slow refresh
+        # response makes it fall back to a password authorize. Handing a
+        # connection off to itself would tell the user they are already logged
+        # in and close the session they just established.
+        if not old_client or old_client is new_client:
+            return
+        old_client.replaced = True
+        task = asyncio.create_task(self._retire_replaced_client(old_client, user.locale))
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+        task.add_done_callback(self._log_background_task_exception)
+
+    async def _retire_replaced_client(
+        self, old_client: ClientConnection, locale: str
+    ) -> None:
+        """Notify a replaced connection and close it without delaying the new one.
+
+        Both steps are bounded: a half-dead peer can leave a send waiting on a
+        full socket buffer, and its close handshake waits for a reply that may
+        never arrive.
+
+        Args:
+            old_client: Connection the user has just been moved away from.
+            locale: Locale used for the "already logged in" notification.
+        """
+        try:
+            await asyncio.wait_for(
+                old_client.send(
+                    {
+                        "type": "disconnect",
+                        "reconnect": False,
+                        "show_message": True,
+                        "return_to_login": True,
+                        "message": Localization.get(locale, "already-logged-in"),
+                    }
+                ),
+                timeout=2.0,
+            )
+        except asyncio.TimeoutError:
+            LOG.debug("Timed out notifying replaced session")
+        except (OSError, RuntimeError, websockets.exceptions.ConnectionClosed) as exc:
+            LOG.debug("Failed to notify replaced session: %s", exc)
+        try:
+            await asyncio.wait_for(old_client.close(), timeout=12.0)
+        except asyncio.TimeoutError:
+            LOG.debug("Timed out closing replaced session; aborting its transport")
+            self._abort_client_transport(old_client)
+        except (OSError, RuntimeError, websockets.exceptions.ConnectionClosed) as exc:
+            LOG.debug("Failed to close replaced session: %s", exc)
+
+    @staticmethod
+    def _abort_client_transport(client: ClientConnection) -> None:
+        """Force a lingering websocket transport closed.
+
+        Args:
+            client: Connection whose close handshake did not finish in time.
+        """
+        transport = getattr(getattr(client, "websocket", None), "transport", None)
+        abort = getattr(transport, "abort", None)
+        if abort is not None:
+            abort()
 
     def _queue_transcript_replay(self, user: NetworkUser, game, player_id: str) -> None:
         """Queue buffered transcript packets for a user."""
@@ -1209,6 +1280,11 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
 
     async def _dispatch_client_message(self, client: ClientConnection, packet: dict) -> None:
         """Dispatch an incoming client message to the appropriate handler."""
+        if getattr(client, "replaced", False):
+            # The session moved to another socket. A replaced connection that
+            # is still finishing its close handshake must not act for it (or
+            # authorize itself back in) while it lingers.
+            return
         try:
             packet_model = CLIENT_TO_SERVER_PACKET_ADAPTER.validate_python(packet)
             packet = packet_model.model_dump(exclude_none=True)

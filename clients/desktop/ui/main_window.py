@@ -1590,6 +1590,9 @@ class MainWindow(wx.Frame):
         """Schedule a reconnect attempt after a delay."""
         self._cancel_reconnect()
         delay_ms = max(1000, int(delay_seconds * 1000))
+        # The session is gone until the retry authenticates; menu actions must
+        # not be treated as sent during the gap.
+        self.connected = False
         self.expecting_reconnect = True
         self.reconnect_attempts = 0
         if self.connection_timeout_timer:
@@ -1653,8 +1656,16 @@ class MainWindow(wx.Frame):
         self.add_history(f"Reconnecting as {username}... (attempt {self.reconnect_attempts})")
         self.network.disconnect()
 
-        refresh_token = self.credentials.get("refresh_token")
-        refresh_expires_at = self.credentials.get("refresh_expires_at")
+        # Prefer the manager's tokens: every refresh rotates them, while the
+        # saved credentials copy can still hold an already-revoked token (and
+        # can be missing entirely for a login that was not saved as an account).
+        live_refresh_token = getattr(self.network, "refresh_token", None)
+        if live_refresh_token:
+            refresh_token = live_refresh_token
+            refresh_expires_at = getattr(self.network, "refresh_expires_at", None)
+        else:
+            refresh_token = self.credentials.get("refresh_token")
+            refresh_expires_at = self.credentials.get("refresh_expires_at")
         if self.network.connect(server_url, username, password, refresh_token, refresh_expires_at):
             delay_ms = self._reconnect_delay_for_attempt(self.reconnect_attempts) * 1000
             self.reconnect_timer = wx.CallLater(
@@ -1767,6 +1778,11 @@ class MainWindow(wx.Frame):
 
     def on_authorize_success(self, packet):
         """Handle authorization success from server."""
+        # The server can answer two login requests on one socket (a slow
+        # refresh reply followed by a password fallback). Only the first
+        # answer starts the session; repeating the welcome would play the
+        # sound twice for a single reconnect.
+        was_connected = self.connected
         self.connected = True
         self._cancel_reconnect()
         self.expecting_reconnect = False
@@ -1787,19 +1803,20 @@ class MainWindow(wx.Frame):
             self.connection_timeout_timer = None
 
         # Stop connection loop and play welcome sound
-        self.sound_manager.stop_music(fade=False)
-        self.sound_manager.play("welcome.ogg", volume=1.0)
+        if not was_connected:
+            self.sound_manager.stop_music(fade=False)
+            self.sound_manager.play("welcome.ogg", volume=1.0)
 
-        if server_url:
-            self.add_history(
-                f"Connected to {server_url} as {username} (server {version})",
-                "activity",
-            )
-        else:
-            self.add_history(
-                f"Connected as {username} (server {version})",
-                "activity",
-            )
+            if server_url:
+                self.add_history(
+                    f"Connected to {server_url} as {username} (server {version})",
+                    "activity",
+                )
+            else:
+                self.add_history(
+                    f"Connected as {username} (server {version})",
+                    "activity",
+                )
 
         if refresh_token and self.config_manager and self.server_id:
             account_id = self.credentials.get("account_id")

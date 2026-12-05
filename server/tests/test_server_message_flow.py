@@ -269,6 +269,25 @@ async def test_on_client_message_routes_chat_when_approved(make_server):
 
 
 @pytest.mark.asyncio
+async def test_on_client_message_ignores_replaced_connection(make_server):
+    """A replaced socket must not act for the session that moved on."""
+    srv = make_server()
+    client = DummyClient()
+    client.authenticated = True
+    client.replaced = True
+    called = {"ping": 0}
+
+    async def ping(_c):
+        called["ping"] += 1
+
+    srv._handle_ping = ping  # type: ignore
+
+    await srv._on_client_message(client, {"type": "ping"})
+
+    assert called["ping"] == 0
+
+
+@pytest.mark.asyncio
 async def test_handle_refresh_session_failure_sends_disconnect(make_server):
     srv = make_server()
     client = DummyClient()

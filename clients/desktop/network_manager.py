@@ -240,6 +240,7 @@ class NetworkManager:
         if token is None:
             # Direct call (e.g. in tests): behave as the live connection.
             token = self._begin_connection()
+        awaiting_refresh = False
         try:
             if not self._is_current_connection(token):
                 # A newer attempt replaced this one before it opened a socket.
@@ -252,37 +253,15 @@ class NetworkManager:
             self.connected = True
 
             if self._refresh_valid():
+                # Wait for the refresh response in the receive loop below
+                # instead of a blocking first read. A timeout here used to
+                # send a second login on the same socket while the refresh
+                # was still being answered, replaying the whole login
+                # handshake (and its welcome sound) for one reconnect.
+                awaiting_refresh = True
                 self._mark_auth_request(token)
                 await self._send_refresh_session(websocket, username)
-                # Wait for the server's response to the refresh attempt.
-                # If it fails (or the server silently drops the packet),
-                # fall back to password-based authorize.
-                try:
-                    message = await asyncio.wait_for(websocket.recv(), timeout=10.0)
-                    packet = json.loads(message)
-                    if packet.get("type") == "refresh_session_failure":
-                        if not self._is_current_connection(token):
-                            return
-                        self.session_token = None
-                        self.session_expires_at = None
-                        self.refresh_token = None
-                        self.refresh_expires_at = None
-                        self._mark_auth_request(token)
-                        await self._send_authorize(websocket, username, password)
-                    else:
-                        wx.CallAfter(self._dispatch_packet, packet, token)
-                except asyncio.TimeoutError:
-                    if not self._is_current_connection(token):
-                        return
-                    self.session_token = None
-                    self.session_expires_at = None
-                    self.refresh_token = None
-                    self.refresh_expires_at = None
-                    self._mark_auth_request(token)
-                    await self._send_authorize(websocket, username, password)
             else:
-                if not self._is_current_connection(token):
-                    return
                 self.session_token = None
                 self.session_expires_at = None
                 self._mark_auth_request(token)
@@ -291,12 +270,32 @@ class NetworkManager:
             while not self.should_stop and self._is_current_connection(token):
                 try:
                     message = await asyncio.wait_for(websocket.recv(), timeout=1.0)
-                    packet = json.loads(message)
-                    wx.CallAfter(self._dispatch_packet, packet, token)
                 except asyncio.TimeoutError:
                     continue
                 except websockets.exceptions.ConnectionClosed:
                     break
+                try:
+                    packet = json.loads(message)
+                except (json.JSONDecodeError, TypeError):
+                    continue
+                packet_type = packet.get("type")
+                if awaiting_refresh and packet_type == "refresh_session_failure":
+                    # The refresh token is gone; fall back to a password login
+                    # once. Later failures cannot trigger another authorize.
+                    awaiting_refresh = False
+                    self.session_token = None
+                    self.session_expires_at = None
+                    self.refresh_token = None
+                    self.refresh_expires_at = None
+                    self._mark_auth_request(token)
+                    await self._send_authorize(websocket, username, password)
+                elif packet_type in {
+                    "authorize_success",
+                    "refresh_session_success",
+                    "disconnect",
+                }:
+                    awaiting_refresh = False
+                wx.CallAfter(self._dispatch_packet, packet, token)
         except TLSUserDeclinedError:
             if self._is_current_connection(token):
                 self.last_fatal_error = "TLS certificate was not trusted; connection aborted."
@@ -723,10 +722,11 @@ class NetworkManager:
         if packet_type in {
             "authorize_success",
             "refresh_session_success",
-            "refresh_session_failure",
             "disconnect",
         }:
             # A definitive login response arrived; retries may proceed again.
+            # A refresh failure is not definitive: the connection sends a
+            # password authorize right after it, and that answer is still due.
             self._auth_request_token = None
             self._auth_request_sent_at = None
 

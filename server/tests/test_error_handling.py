@@ -365,8 +365,57 @@ class FakeClientBase:
 
 
 @pytest.mark.asyncio
+async def test_handoff_session_does_not_wait_for_dead_socket_close(server):
+    """A dead peer's close handshake must not delay the replacement login.
+
+    Closing a socket whose client vanished without a trace waits for the
+    websocket close handshake (ten seconds by default). A reconnecting client
+    must get its login response immediately instead of timing out, which made
+    it authenticate or reconnect a second time and replay the welcome sound.
+    """
+    from server.core.users.network_user import NetworkUser
+
+    release = asyncio.Event()
+
+    class SlowCloseClient(FakeClientBase):
+        username = "old_user"
+        authenticated = True
+
+        def __init__(self):
+            self.notified = []
+
+        async def send(self, packet):
+            self.notified.append(packet)
+
+        async def close(self):
+            await release.wait()
+
+    old = SlowCloseClient()
+    new = FakeClientBase()
+
+    user = NetworkUser(username="testuser", locale="en", connection=old)
+
+    await asyncio.wait_for(server._handoff_existing_session(user, new), timeout=1.0)
+
+    # The new connection is live before the old socket finishes closing.
+    assert new.username == "testuser"
+    assert new.authenticated is True
+    assert user.connection is new
+    assert old.replaced is True
+
+    # The notification is sent in the background; the login did not wait for
+    # the close handshake to finish before returning.
+    await asyncio.sleep(0.01)
+    assert old.notified and old.notified[0]["type"] == "disconnect"
+    assert release.is_set() is False
+
+    release.set()
+    await asyncio.gather(*list(server._background_tasks), return_exceptions=True)
+
+
+@pytest.mark.asyncio
 async def test_handoff_session_catches_expected_close_errors(server):
-    """Expected exceptions from close() should be caught gracefully."""
+    """Expected exceptions while retiring the old socket should be caught."""
     from server.core.users.network_user import NetworkUser
 
     class OldClient(FakeClientBase):
@@ -376,22 +425,19 @@ async def test_handoff_session_catches_expected_close_errors(server):
         async def close(self):
             raise OSError("connection reset")
 
-    class NewClient(FakeClientBase):
-        pass
-
     old = OldClient()
-    new = NewClient()
+    new = FakeClientBase()
 
     user = NetworkUser(username="testuser", locale="en", connection=old)
 
-    # Should not raise — OSError is an expected close exception
     await server._handoff_existing_session(user, new)
+    await asyncio.gather(*list(server._background_tasks), return_exceptions=True)
     assert new.username == "testuser"
 
 
 @pytest.mark.asyncio
-async def test_handoff_session_propagates_unexpected_errors(server):
-    """Unexpected exceptions from close() should propagate."""
+async def test_handoff_session_logs_unexpected_close_errors(server, caplog):
+    """A bug while retiring the old socket is logged, not raised to the login."""
     from server.core.users.network_user import NetworkUser
 
     class OldClient(FakeClientBase):
@@ -401,13 +447,14 @@ async def test_handoff_session_propagates_unexpected_errors(server):
         async def close(self):
             raise ValueError("unexpected bug in close path")
 
-    class NewClient(FakeClientBase):
-        pass
-
     old = OldClient()
-    new = NewClient()
+    new = FakeClientBase()
 
     user = NetworkUser(username="testuser2", locale="en", connection=old)
 
-    with pytest.raises(ValueError, match="unexpected bug"):
+    with caplog.at_level(logging.WARNING, logger="playpalace.server"):
         await server._handoff_existing_session(user, new)
+        await asyncio.gather(*list(server._background_tasks), return_exceptions=True)
+
+    assert new.username == "testuser2"
+    assert any("Error retiring replaced session" in r.message for r in caplog.records)

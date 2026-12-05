@@ -329,7 +329,9 @@ async def test_authorize_handoffs_existing_session(monkeypatch, server):
     client2 = DummyClient(address="127.0.0.1:2222")
     await server._handle_authorize(client2, {"username": "alice", "password": "validpass"})
 
-    # Existing connection receives disconnect and is closed
+    # The old connection is retired in the background so a dead socket's
+    # close handshake cannot delay the replacement login.
+    await asyncio.gather(*list(server._background_tasks), return_exceptions=True)
     assert any(packet["type"] == "disconnect" for packet in client1.sent)
     assert client1.closed
 
@@ -378,6 +380,64 @@ async def test_reauthorize_on_same_client_does_not_hand_off_to_itself(monkeypatc
     assert any(packet["type"] == "authorize_success" for packet in new_packets)
     assert client.closed is False
     assert server._users["alice"].connection is client
+
+
+@pytest.mark.asyncio
+async def test_reconnect_login_not_delayed_by_unresponsive_old_socket(monkeypatch, server):
+    """A silent old socket must not stall the replacement login.
+
+    Closing a websocket whose peer vanished without a trace waits for the
+    close handshake (ten seconds by default). A reconnecting client that waits
+    that long sees no login response, times out, and authenticates again,
+    which made the welcome sound play twice.
+    """
+    record = SimpleNamespace(
+        username="alice",
+        locale="en",
+        uuid="uuid-alice",
+        trust_level=TrustLevel.USER,
+        approved=True,
+        preferences_json="{}",
+        fluent_languages=[],
+    )
+    server._auth = DummyAuth(user_record=record)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: None,
+        get_all_tables=lambda: [],
+    )
+
+    async def fake_send_game_list(client):
+        return None
+
+    server._send_game_list = fake_send_game_list
+    server._show_main_menu = lambda user: None
+
+    release = asyncio.Event()
+
+    class UnresponsiveClient(DummyClient):
+        async def close(self):
+            await release.wait()
+            self.closed = True
+
+    client1 = UnresponsiveClient()
+    await server._handle_authorize(client1, {"username": "alice", "password": "validpass"})
+    assert client1.authenticated
+
+    client2 = DummyClient(address="127.0.0.1:2222")
+    started = time.monotonic()
+    await asyncio.wait_for(
+        server._handle_authorize(client2, {"username": "alice", "password": "validpass"}),
+        timeout=1.0,
+    )
+    elapsed = time.monotonic() - started
+
+    assert elapsed < 1.0
+    assert client2.sent[0]["type"] == "authorize_success"
+    assert client1.closed is False, "The old close must still be in progress"
+
+    release.set()
+    await asyncio.gather(*list(server._background_tasks), return_exceptions=True)
+    assert client1.closed is True
 
 
 @pytest.mark.asyncio

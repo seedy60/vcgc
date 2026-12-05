@@ -4,6 +4,7 @@ import ssl
 import types
 
 import pytest
+import websockets
 
 import network_manager as nm_mod
 from certificate_prompt import CertificateInfo
@@ -597,6 +598,137 @@ def test_connect_falls_back_to_password_when_refresh_expired(monkeypatch):
     packet = json.loads(ws.sent[0])
     assert packet["type"] == "authorize"
     assert packet["password"] == "pw"
+
+
+class ScriptedSocket:
+    """Replay a scripted set of messages, then close like a dropped link."""
+
+    def __init__(self, messages, delay=0.0):
+        self.sent = []
+        self.messages = list(messages)
+        self.delay = delay
+
+    async def send(self, message):
+        self.sent.append(json.loads(message))
+
+    async def recv(self):
+        if self.messages:
+            if self.delay:
+                await asyncio.sleep(self.delay)
+            message = self.messages.pop(0)
+            if isinstance(message, Exception):
+                raise message
+            return json.dumps(message)
+        raise websockets.exceptions.ConnectionClosed(None, None)
+
+    async def close(self):
+        pass
+
+
+def test_slow_refresh_response_does_not_send_a_second_login(monkeypatch):
+    """A delayed refresh reply must not make the client authorize twice.
+
+    The server can be slow to answer while it retires a dead socket. Sending a
+    password authorize after a timeout produced two successful logins on one
+    connection, replaying the login handshake and the welcome sound.
+    """
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    manager.refresh_token = "refresh-token"
+    manager.refresh_expires_at = 9999999999
+    socket = ScriptedSocket(
+        [
+            {
+                "type": "refresh_session_success",
+                "username": "alice",
+                "session_token": "session-1",
+                "session_expires_at": 9999999999,
+                "refresh_token": "refresh-2",
+                "refresh_expires_at": 9999999999,
+            }
+        ],
+        delay=0.2,
+    )
+
+    async def fake_open(_):
+        return socket
+
+    monkeypatch.setattr(manager, "_open_connection", fake_open)
+    asyncio.run(manager._connect_and_listen("wss://example", "alice", "pw"))
+
+    assert [packet["type"] for packet in socket.sent] == ["refresh_session"]
+    assert ("on_authorize_success", "refresh_session_success") in window.calls
+
+
+def test_expired_refresh_wait_does_not_send_a_second_login(monkeypatch):
+    """The old blocking refresh wait expiring must not trigger an authorize.
+
+    A recv that raises TimeoutError models the removed 10-second first read
+    expiring while the refresh reply is still on its way. The previous code
+    answered that timeout with a password authorize on the same socket, which
+    gave the server two successful logins and replayed the welcome sound.
+    """
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    manager.refresh_token = "refresh-token"
+    manager.refresh_expires_at = 9999999999
+    socket = ScriptedSocket(
+        [
+            asyncio.TimeoutError(),
+            {
+                "type": "refresh_session_success",
+                "username": "alice",
+                "session_token": "session-1",
+                "session_expires_at": 9999999999,
+                "refresh_token": "refresh-2",
+                "refresh_expires_at": 9999999999,
+            },
+        ]
+    )
+
+    async def fake_open(_):
+        return socket
+
+    monkeypatch.setattr(manager, "_open_connection", fake_open)
+    asyncio.run(manager._connect_and_listen("wss://example", "alice", "pw"))
+
+    assert [packet["type"] for packet in socket.sent] == ["refresh_session"]
+    assert ("on_authorize_success", "refresh_session_success") in window.calls
+
+
+def test_deferred_refresh_failure_falls_back_to_one_authorize(monkeypatch):
+    """A rejected refresh sends exactly one password authorize afterwards."""
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    manager.refresh_token = "stale-refresh"
+    manager.refresh_expires_at = 9999999999
+    socket = ScriptedSocket(
+        [
+            {"type": "refresh_session_failure", "message": "Session expired."},
+            {"type": "authorize_success", "username": "alice", "version": "test"},
+        ]
+    )
+
+    async def fake_open(_):
+        return socket
+
+    monkeypatch.setattr(manager, "_open_connection", fake_open)
+    asyncio.run(manager._connect_and_listen("wss://example", "alice", "pw"))
+
+    assert [packet["type"] for packet in socket.sent] == ["refresh_session", "authorize"]
+    assert ("on_authorize_success", "authorize_success") in window.calls
+
+
+def test_refresh_failure_keeps_pending_login_guard():
+    """A refresh failure must not reopen the retry window during the fallback."""
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    token = manager._begin_connection()
+    manager._mark_auth_request(token)
+
+    manager._handle_packet({"type": "refresh_session_failure", "message": "expired"})
+
+    assert manager.is_awaiting_authorization() is True
 
 
 def test_tls_trust_decline_marks_failure_as_fatal(monkeypatch):

@@ -399,6 +399,59 @@ def test_on_authorize_success_resets_menu_cache(monkeypatch):
     assert window._force_menu_apply is True
 
 
+def test_duplicate_authorize_success_plays_welcome_once(monkeypatch):
+    """A second login answer on one connection must not replay the welcome."""
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.connected = False
+
+    window.on_authorize_success({"version": __version__, "username": "alice"})
+    window.on_authorize_success({"version": __version__, "username": "alice"})
+
+    welcome_plays = [
+        call for call in window.sound_manager.play_calls if call[0] == "welcome.ogg"
+    ]
+    assert len(welcome_plays) == 1
+    assert len(window.add_history_calls) == 1
+
+
+def test_reconnect_marks_window_disconnected_until_login_succeeds(monkeypatch, stub_call_later):
+    """Scheduling a retry clears the live-session flag before the new login."""
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.connected = True
+    window.speaker = types.SimpleNamespace(speak=lambda *args, **kwargs: None)
+
+    window._schedule_reconnect_after(3, "Connection lost. Reconnecting...")
+
+    assert window.connected is False
+    assert window.expecting_reconnect is True
+
+
+def test_do_reconnect_prefers_live_refresh_token(monkeypatch, stub_call_later):
+    """Reconnect uses the rotated token kept by the network manager.
+
+    The saved credentials can still hold the token that the previous refresh
+    rotated away; replaying it makes the server reject the refresh and send a
+    disconnect, bouncing the user back to the login dialog.
+    """
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.expecting_reconnect = True
+    window.speaker = types.SimpleNamespace(speak=lambda *args, **kwargs: None)
+    window.credentials["refresh_token"] = "stale-token"
+    window.credentials["refresh_expires_at"] = 1
+    window.network.refresh_token = "live-token"
+    window.network.refresh_expires_at = 9999999999
+
+    window._do_reconnect("ws://demo", "alice", "secret")
+
+    assert window.network.calls[-1] == (
+        "ws://demo",
+        "alice",
+        "secret",
+        "live-token",
+        9999999999,
+    )
+
+
 def test_reconnect_delay_uses_exponential_backoff(monkeypatch):
     window = make_window_stub(monkeypatch, should_connect=True)
     window.reconnect_initial_delay = 3
