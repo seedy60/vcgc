@@ -49,18 +49,22 @@ def test_localization_get_logs_fluent_format_errors(caplog):
 
 def test_localization_cache_discard_logs_at_debug(caplog, tmp_path, monkeypatch):
     """Corrupt cache files should be logged at DEBUG before deletion."""
-    # _load_bundle_from_cache expects files at cache_root / locale / fingerprint.json
+    # _load_bundle_from_cache expects files at cache_root / locale / fingerprint.pkl
     cache_dir = tmp_path / "cache"
     locale_dir = cache_dir / "en"
     locale_dir.mkdir(parents=True)
     fingerprint = "fake-fingerprint"
-    cache_file = locale_dir / f"{fingerprint}.json"
-    cache_file.write_text("not valid json", encoding="utf-8")
+    cache_file = locale_dir / f"{fingerprint}.pkl"
+    cache_file.write_bytes(b"not a valid pickle payload")
     monkeypatch.setattr(Localization, "_resolve_cache_dir", classmethod(lambda cls: cache_dir))
     with caplog.at_level(logging.DEBUG, logger="playpalace.localization"):
         result = Localization._load_bundle_from_cache("en", fingerprint)
     assert result is None
-    assert any("Discarding corrupt locale cache" in r.message for r in caplog.records)
+    assert any(
+        r.levelno == logging.DEBUG and "Discarding corrupt locale cache" in r.message
+        for r in caplog.records
+    )
+    assert not cache_file.exists()
 
 
 # ---------------------------------------------------------------------------

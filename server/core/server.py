@@ -1061,7 +1061,11 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
     ) -> None:
         """Disconnect the existing client session for a user and bind the new connection."""
         old_client = user.connection
-        if old_client:
+        # A client can authorize twice on the same socket when a slow refresh
+        # response makes it fall back to a password authorize. Handing a
+        # connection off to itself would tell the user they are already logged
+        # in and close the session they just established.
+        if old_client and old_client is not new_client:
             old_client.replaced = True
             try:
                 await old_client.send(

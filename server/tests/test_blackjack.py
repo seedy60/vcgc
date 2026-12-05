@@ -3,6 +3,7 @@ import random
 from server.core.users.bot import Bot
 from server.core.users.test_user import MockUser
 from server.game_utils.cards import Card, Deck
+from server.game_utils.game_status import GameStatus
 from server.games.blackjack.game import BlackjackGame, BlackjackOptions
 
 BUST_SOUND_SET = {
@@ -1131,7 +1132,7 @@ def test_blackjack_persistence_round_trip_preserves_new_state_and_reconnect() ->
     game, host_player, host_user = create_game_with_host()
     guest_user = MockUser("Guest")
     guest_player = game.add_player("Guest", guest_user)
-    game.status = "playing"
+    game.status = GameStatus.PLAYING
     game.game_active = True
     game.phase = "insurance"
     game.options = BlackjackOptions(
@@ -1177,6 +1178,9 @@ def test_blackjack_persistence_round_trip_preserves_new_state_and_reconnect() ->
     payload = game.to_json()
     loaded = BlackjackGame.from_json(payload)
     loaded.rebuild_runtime_state()
+
+    assert loaded.status == GameStatus.PLAYING
+    assert isinstance(loaded.status, GameStatus)
 
     loaded_host = next(p for p in loaded.players if p.name == "Host")
     loaded_guest = next(p for p in loaded.players if p.name == "Guest")

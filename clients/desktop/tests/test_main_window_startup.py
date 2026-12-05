@@ -31,15 +31,20 @@ class DummyNetworkManager:
     def __init__(self, should_connect=True):
         self.calls = []
         self.should_connect = should_connect
+        self.connected = False
+        self.awaiting_auth = False
         self.disconnect_calls = []
         self.connect_calls = 0
+
+    def is_awaiting_authorization(self):
+        return self.awaiting_auth
 
     def connect(self, url, username, password, refresh_token=None, refresh_expires_at=None):
         self.calls.append((url, username, password, refresh_token, refresh_expires_at))
         self.connect_calls += 1
         return self.should_connect
 
-    def disconnect(self, wait=False):
+    def disconnect(self, wait=False, timeout=3.0):
         self.disconnect_calls.append(wait)
 
 
@@ -258,6 +263,20 @@ def test_on_connection_lost_schedules_reconnect_with_backoff(monkeypatch, stub_c
     assert stub_call_later and stub_call_later[0].delay == 3000
 
 
+def test_on_connection_lost_ignores_stale_notification_while_connected(
+    monkeypatch, stub_call_later
+):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.connected = True
+    window.network.connected = True
+
+    window.on_connection_lost()
+
+    assert window.connected is True
+    assert window.expecting_reconnect is False
+    assert not stub_call_later
+
+
 def test_on_connection_lost_errors_when_auto_reconnect_disabled(monkeypatch):
     window = make_window_stub(monkeypatch, should_connect=True)
     window.auto_reconnect = False
@@ -304,6 +323,18 @@ def test_connection_timeout_waits_for_certificate_decision(monkeypatch, stub_cal
     assert stub_call_later and stub_call_later[0].delay == 2000
 
 
+def test_connection_timeout_waits_for_pending_authorization(monkeypatch, stub_call_later):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.network.awaiting_auth = True
+    window.connection_timeout_timer = None
+
+    window._check_connection_timeout()
+
+    assert window._show_connection_error_calls == []
+    assert window.expecting_reconnect is False
+    assert stub_call_later and stub_call_later[0].delay == 2000
+
+
 def test_check_connection_timeout_retries_when_auto_reconnect_enabled(
     monkeypatch, stub_call_later
 ):
@@ -320,6 +351,51 @@ def test_check_connection_timeout_retries_when_auto_reconnect_enabled(
     assert window._show_connection_error_calls == []
     assert window.expecting_reconnect is True
     assert stub_call_later and stub_call_later[0].delay == 3000
+
+
+def test_do_reconnect_waits_when_authorization_is_pending(monkeypatch, stub_call_later):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.expecting_reconnect = True
+    window.network.awaiting_auth = True
+
+    window._do_reconnect("ws://demo", "alice", "secret")
+
+    assert window.network.connect_calls == 0
+    assert window.reconnect_attempts == 0
+    assert window.expecting_reconnect is True
+    assert stub_call_later and stub_call_later[-1].delay == 3000
+
+
+def test_on_close_disconnects_before_exit(monkeypatch):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.connected = False
+    pending = DummyCallLater(3000, lambda: None)
+    window.reconnect_timer = pending
+
+    class Event:
+        def __init__(self):
+            self.skipped = False
+
+        def Skip(self):
+            self.skipped = True
+
+    event = Event()
+    window.on_close(event)
+
+    assert window.network.disconnect_calls == [True]
+    assert pending.stopped is True
+    assert window.reconnect_timer is None
+    assert event.skipped is True
+
+
+def test_on_authorize_success_resets_menu_cache(monkeypatch):
+    window = make_window_stub(monkeypatch, should_connect=True)
+    window.connected = False
+
+    window.on_authorize_success({"version": "2523", "username": "alice"})
+
+    assert window.connected is True
+    assert window._force_menu_apply is True
 
 
 def test_reconnect_delay_uses_exponential_backoff(monkeypatch):

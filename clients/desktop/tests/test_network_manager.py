@@ -311,6 +311,156 @@ def test_send_packet_failure_notifies_window(monkeypatch):
     assert window.connection_lost == 1
 
 
+def test_stale_connection_attempt_cannot_touch_new_session(monkeypatch):
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    stale_token = manager._begin_connection()
+    live_socket = object()
+    manager.ws = live_socket
+    manager.connected = True
+    websocket = DummyAsyncWebsocket()
+
+    async def fake_open(_):
+        # A newer attempt replaces this one while the socket is opening.
+        manager._begin_connection()
+        return websocket
+
+    monkeypatch.setattr(manager, "_open_connection", fake_open)
+    asyncio.run(
+        manager._connect_and_listen("wss://example", "alice", "pw", stale_token)
+    )
+
+    assert websocket.closed is True, "Stale socket should be closed"
+    assert manager.connected is True
+    assert manager.ws is live_socket
+    assert window.connection_lost == 0
+
+
+def test_superseded_attempt_never_opens_a_socket(monkeypatch):
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    stale_token = manager._begin_connection()
+    manager._begin_connection()
+    opened = []
+
+    async def fake_open(_):
+        opened.append(True)
+        return DummyAsyncWebsocket()
+
+    monkeypatch.setattr(manager, "_open_connection", fake_open)
+    asyncio.run(
+        manager._connect_and_listen("wss://example", "alice", "pw", stale_token)
+    )
+
+    assert opened == []
+    assert window.connection_lost == 0
+
+
+def test_stale_attempt_cannot_clear_live_session_tokens(monkeypatch):
+    class RefreshFailureSocket(DummyAsyncWebsocket):
+        async def recv(self):
+            return json.dumps({"type": "refresh_session_failure"})
+
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    token = manager._begin_connection()
+    manager.session_token = "live-session"
+    manager.session_expires_at = 9999999999
+    manager.refresh_token = "live-refresh"
+    manager.refresh_expires_at = 9999999999
+    websocket = RefreshFailureSocket()
+
+    async def fake_open(_):
+        return websocket
+
+    async def fake_send_refresh(ws, username):
+        # A newer attempt starts while the refresh response is in flight.
+        manager._begin_connection()
+
+    monkeypatch.setattr(manager, "_open_connection", fake_open)
+    monkeypatch.setattr(manager, "_send_refresh_session", fake_send_refresh)
+    asyncio.run(manager._connect_and_listen("wss://example", "alice", "pw", token))
+
+    assert manager.session_token == "live-session"
+    assert manager.refresh_token == "live-refresh"
+    assert websocket.closed is True
+
+
+def test_stale_attempt_does_not_close_live_loop():
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    stale_token = manager._begin_connection()
+    manager._begin_connection()
+    live_loop = asyncio.new_event_loop()
+    manager.loop = live_loop
+    try:
+        manager._run_async_loop("wss://example", "alice", "pw", stale_token)
+        assert manager.loop is live_loop
+        assert live_loop.is_closed() is False
+    finally:
+        live_loop.close()
+
+
+def test_is_awaiting_authorization_tracks_live_attempt():
+    manager = NetworkManager(main_window=RecordingMainWindow())
+    token = manager._begin_connection()
+    manager._mark_auth_request(token)
+    assert manager.is_awaiting_authorization() is True
+
+    manager._begin_connection()
+    assert manager.is_awaiting_authorization() is False
+
+    new_token = manager._begin_connection()
+    manager._mark_auth_request(new_token)
+    manager._auth_request_sent_at = 0
+    assert manager.is_awaiting_authorization() is False
+
+
+def test_dispatch_ignores_packets_from_stale_connection():
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    stale_token = manager._begin_connection()
+    manager._begin_connection()
+
+    manager._dispatch_packet({"type": "menu"}, stale_token)
+
+    assert window.calls == []
+
+
+def test_replaced_manager_packets_are_ignored():
+    window = RecordingMainWindow()
+    old_manager = NetworkManager(main_window=window)
+    window.network = NetworkManager(main_window=window)
+
+    old_manager._handle_packet({"type": "disconnect"})
+
+    assert window.calls == []
+
+
+def test_disconnect_drops_inflight_connection_without_notifying(monkeypatch):
+    window = RecordingMainWindow()
+    manager = NetworkManager(main_window=window)
+    token = manager._begin_connection()
+    websocket = DummyAsyncWebsocket()
+
+    async def fake_open(_):
+        return websocket
+
+    opened = []
+
+    async def tracking_open(_):
+        opened.append(True)
+        return websocket
+
+    monkeypatch.setattr(manager, "_open_connection", tracking_open)
+    manager.disconnect()
+    asyncio.run(manager._connect_and_listen("wss://example", "alice", "pw", token))
+
+    assert opened == [], "A disconnected attempt should not open a socket"
+    assert manager.connected is False
+    assert window.connection_lost == 0
+
+
 def test_disconnect_waits_for_thread(monkeypatch):
     window = RecordingMainWindow()
     manager = NetworkManager(main_window=window)

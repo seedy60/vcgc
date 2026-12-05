@@ -146,6 +146,25 @@ def test_on_server_menu_builds_new_menu():
     assert window.menu_list.grid == (True, 2)
 
 
+def test_forced_menu_apply_resyncs_item_ids_for_identical_menu():
+    window = make_window()
+    packet = {
+        "menu_id": "main",
+        "items": [{"text": "Play", "id": "play"}],
+        "multiletter_enabled": True,
+        "grid_enabled": False,
+        "grid_width": 1,
+    }
+    window.on_server_menu(packet)
+    window.current_menu_item_ids = ["stale"]
+
+    window._force_menu_apply = True
+    window.on_server_menu(packet)
+
+    assert window.current_menu_item_ids == ["play"]
+    assert window._force_menu_apply is False
+
+
 def test_on_server_menu_diff_updates_existing_items():
     window = make_window()
     window.current_menu_id = "main"

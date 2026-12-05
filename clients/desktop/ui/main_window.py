@@ -145,6 +145,7 @@ class MainWindow(wx.Frame):
         self.current_menu_id = None  # Track which menu is currently displayed
         self.current_menu_state = None  # Track previous menu state for comparison
         self.current_menu_item_ids = []  # Track item IDs for current menu (parallel to menu items)
+        self._force_menu_apply = False  # Apply the next menu even if it looks unchanged
         self.current_edit_multiline = False  # Track if current editbox is multiline
         self.current_edit_read_only = False  # Track if current editbox is read-only
         self.current_edit_password = False  # Track if current editbox is masked
@@ -430,6 +431,11 @@ class MainWindow(wx.Frame):
             dlg.Destroy()
             if result != wx.ID_YES:
                 return
+        # Stop retries and close the socket cleanly so the server releases the
+        # session immediately instead of briefly treating the account as online.
+        self._cancel_reconnect()
+        if self.network:
+            self.network.disconnect(wait=True, timeout=1.0)
         event.Skip()
 
     def on_app_activate(self, event):
@@ -1397,8 +1403,12 @@ class MainWindow(wx.Frame):
 
     def _check_connection_timeout(self):
         """Check if connection succeeded within timeout period."""
-        # A pending certificate decision is not a timeout; check again later.
-        if getattr(self.network, "awaiting_certificate_decision", False):
+        # A pending certificate decision or login response is not a timeout;
+        # starting a second attempt would race the one still in flight.
+        awaiting_login = getattr(self.network, "is_awaiting_authorization", None)
+        if getattr(self.network, "awaiting_certificate_decision", False) or (
+            awaiting_login is not None and awaiting_login()
+        ):
             self.connection_timeout_timer = wx.CallLater(2000, self._check_connection_timeout)
             return
         # Don't timeout if we're in the middle of reconnecting or returning to login
@@ -1414,6 +1424,11 @@ class MainWindow(wx.Frame):
 
     def on_connection_lost(self):
         """Handle connection loss by retrying with backoff instead of exiting."""
+        network = getattr(self, "network", None)
+        if network is not None and getattr(network, "connected", False):
+            # A late notification from a replaced socket must not mark a live
+            # session offline; that would leave every menu action ignored.
+            return
         self.connected = False
         if self.returning_to_login or getattr(self, "_force_close", False):
             return
@@ -1601,13 +1616,26 @@ class MainWindow(wx.Frame):
             self.expecting_reconnect = False
             self.reconnect_attempts = 0
             return
-        self.reconnect_attempts += 1
 
         # Check if already connected (successful)
         if self.connected:
             self.expecting_reconnect = False
             self.reconnect_attempts = 0
             return
+
+        # Do not open a competing socket while the previous one is still
+        # waiting for its login response; the server would hand the session
+        # back and forth and could report "already logged in". This check does
+        # not count as an attempt.
+        awaiting = getattr(self.network, "is_awaiting_authorization", None)
+        if awaiting is not None and awaiting():
+            delay_ms = self._reconnect_delay_for_attempt(1) * 1000
+            self.reconnect_timer = wx.CallLater(
+                delay_ms, lambda: self._do_reconnect(server_url, username, password)
+            )
+            return
+
+        self.reconnect_attempts += 1
 
         # Check if exceeded max attempts (0 means keep trying)
         max_attempts = getattr(self, "max_reconnect_attempts", 10)
@@ -1701,6 +1729,7 @@ class MainWindow(wx.Frame):
             self.reconnect_attempts = 0
             self.last_server_message = None
             self.connection_timeout_timer = None
+            self._force_menu_apply = True
 
             # Create fresh network manager to ensure clean state
             self.network = NetworkManager(self)
@@ -1741,6 +1770,10 @@ class MainWindow(wx.Frame):
         self._cancel_reconnect()
         self.expecting_reconnect = False
         self.reconnect_attempts = 0
+        # The server re-sends its current menu after a reconnect. Force the next
+        # menu packet to be applied even if it looks identical, so the client's
+        # item ids cannot stay stale while the menu is skipped as unchanged.
+        self._force_menu_apply = True
         version = packet.get("version", "unknown")
         username = packet.get("username") or self.credentials.get("username", "Guest")
         server_url = self.credentials.get("server_url", "")
@@ -2399,6 +2432,7 @@ class MainWindow(wx.Frame):
         }
 
     def _menu_state_is_unchanged(self, menu_data: dict) -> bool:
+        """Return True when a menu packet only repeats the current state."""
         new_menu_state = {
             "menu_id": menu_data["menu_id"],
             "items": menu_data["items"],
@@ -2408,6 +2442,11 @@ class MainWindow(wx.Frame):
             "grid_enabled": menu_data["grid_enabled"],
             "grid_width": menu_data["grid_width"],
         }
+        if getattr(self, "_force_menu_apply", False):
+            # A reconnect or a new login must apply the server's menu in full.
+            self._force_menu_apply = False
+            self.current_menu_state = new_menu_state
+            return False
         if self.current_menu_state == new_menu_state:
             return True
         self.current_menu_state = new_menu_state

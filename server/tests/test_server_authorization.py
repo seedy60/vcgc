@@ -332,6 +332,43 @@ async def test_authorize_handoffs_existing_session(monkeypatch, server):
 
 
 @pytest.mark.asyncio
+async def test_reauthorize_on_same_client_does_not_hand_off_to_itself(monkeypatch, server):
+    record = SimpleNamespace(
+        username="alice",
+        locale="en",
+        uuid="uuid-alice",
+        trust_level=TrustLevel.USER,
+        approved=True,
+        preferences_json="{}",
+        fluent_languages=[],
+    )
+    auth = DummyAuth(user_record=record)
+    server._auth = auth
+    server._tables = SimpleNamespace(find_user_table=lambda username: None)
+
+    async def fake_send_game_list(client):
+        return None
+
+    server._send_game_list = fake_send_game_list
+    server._show_main_menu = lambda user: None
+
+    client = DummyClient()
+    packet = {"username": "alice", "password": "validpass"}
+    await server._handle_authorize(client, packet)
+    sent_before = len(client.sent)
+
+    # A slow refresh response can make the client fall back to authorize on the
+    # same socket. That must not be treated as a competing session.
+    await server._handle_authorize(client, packet)
+
+    new_packets = client.sent[sent_before:]
+    assert not any(packet["type"] == "disconnect" for packet in new_packets)
+    assert any(packet["type"] == "authorize_success" for packet in new_packets)
+    assert client.closed is False
+    assert server._users["alice"].connection is client
+
+
+@pytest.mark.asyncio
 async def test_authorize_rejoin_replays_transcript(monkeypatch, server):
     from server.core.users.test_user import MockUser
 

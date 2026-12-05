@@ -82,6 +82,16 @@ class NetworkManager:
         self.last_fatal_error = None
         # True while a certificate trust dialog is waiting for the user.
         self.awaiting_certificate_decision = False
+        # Identifies the live connection attempt. Threads from older attempts
+        # finish asynchronously (closing a dead socket can take seconds), so
+        # they must never reset state or dispatch packets for a newer session.
+        self._connection_token = None
+        # Set while the live socket waits for the server's login response.
+        # Starting another attempt in that window can make the two sockets
+        # replace each other and surface a spurious "already logged in" error.
+        self._auth_request_token = None
+        self._auth_request_sent_at = None
+        self.auth_reply_timeout = 10.0
 
     def _validate_outgoing_packet(self, packet: dict) -> bool:
         """Validate a packet before sending; logs and blocks invalid payloads."""
@@ -123,7 +133,10 @@ class NetworkManager:
             refresh_expires_at: Refresh token expiration (epoch seconds)
         """
         try:
-            # Wait for old thread to finish if it exists
+            # Invalidate the previous attempt before waiting for it. Its socket
+            # close may time out against a dead server and finish later, after
+            # the new session is already running.
+            self._connection_token = None
             if self.thread and self.thread.is_alive():
                 self.should_stop = True
                 # Wait up to 2 seconds for thread to finish
@@ -138,6 +151,9 @@ class NetworkManager:
             self.username = username
             self.should_stop = False
             self.last_fatal_error = None
+            # The previous socket belongs to the invalidated attempt; the new
+            # thread publishes its own once the connection is open.
+            self.ws = None
             self.server_url = server_url
             self.server_id = getattr(self.main_window, "server_id", None)
             # Keep refresh token state aligned with the credentials used for this connection.
@@ -145,9 +161,10 @@ class NetworkManager:
             self.refresh_expires_at = refresh_expires_at if refresh_token else None
 
             # Start async thread
+            token = self._begin_connection()
             self.thread = threading.Thread(
                 target=self._run_async_loop,
-                args=(server_url, username, password),
+                args=(server_url, username, password, token),
                 daemon=True,
             )
             self.thread.start()
@@ -159,31 +176,83 @@ class NetworkManager:
             traceback.print_exc()
             return False
 
-    def _run_async_loop(self, server_url, username, password):
+    def _begin_connection(self):
+        """Start a new connection generation and return its token."""
+        token = object()
+        self._connection_token = token
+        return token
+
+    def _is_current_connection(self, token) -> bool:
+        """Return True when a token still identifies the live connection."""
+        return token is not None and token is self._connection_token
+
+    def _is_active_manager(self) -> bool:
+        """Return True when this manager is still the window's network manager."""
+        owner = getattr(self.main_window, "network", None)
+        return owner is None or owner is self
+
+    def _mark_auth_request(self, token) -> None:
+        """Record that the live socket has sent a login request."""
+        self._auth_request_token = token
+        self._auth_request_sent_at = time.monotonic()
+
+    def is_awaiting_authorization(self) -> bool:
+        """Return True while the live socket is waiting for a login response."""
+        token = self._auth_request_token
+        if token is None or token is not self._connection_token:
+            return False
+        sent_at = self._auth_request_sent_at
+        if sent_at is None:
+            return False
+        return (time.monotonic() - sent_at) < self.auth_reply_timeout
+
+    def _run_async_loop(self, server_url, username, password, token=None):
         """Run the async event loop in a thread."""
+        loop = None
         try:
             # Create new event loop for this thread
-            self.loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(self.loop)
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            if token is None or self._is_current_connection(token):
+                self.loop = loop
 
             # Run the connection coroutine
-            self.loop.run_until_complete(self._connect_and_listen(server_url, username, password))
+            loop.run_until_complete(
+                self._connect_and_listen(server_url, username, password, token)
+            )
         except Exception:
             import traceback
 
             traceback.print_exc()
         finally:
-            self.loop.close()
+            asyncio.set_event_loop(None)
+            if loop is not None:
+                loop.close()
+            # A stale thread must not close the loop of a newer connection.
+            if self.loop is loop:
+                self.loop = None
 
-    async def _connect_and_listen(self, server_url, username, password):
+    async def _connect_and_listen(self, server_url, username, password, token=None):
         """Connect to server and listen for messages."""
         websocket = None
+        if token is None:
+            token = self._connection_token
+        if token is None:
+            # Direct call (e.g. in tests): behave as the live connection.
+            token = self._begin_connection()
         try:
+            if not self._is_current_connection(token):
+                # A newer attempt replaced this one before it opened a socket.
+                return
             websocket = await self._open_connection(server_url)
+            if not self._is_current_connection(token):
+                # A newer attempt replaced this one while it was connecting.
+                return
             self.ws = websocket
             self.connected = True
 
             if self._refresh_valid():
+                self._mark_auth_request(token)
                 await self._send_refresh_session(websocket, username)
                 # Wait for the server's response to the refresh attempt.
                 # If it fails (or the server silently drops the packet),
@@ -192,58 +261,80 @@ class NetworkManager:
                     message = await asyncio.wait_for(websocket.recv(), timeout=10.0)
                     packet = json.loads(message)
                     if packet.get("type") == "refresh_session_failure":
+                        if not self._is_current_connection(token):
+                            return
                         self.session_token = None
                         self.session_expires_at = None
                         self.refresh_token = None
                         self.refresh_expires_at = None
+                        self._mark_auth_request(token)
                         await self._send_authorize(websocket, username, password)
                     else:
-                        wx.CallAfter(self._handle_packet, packet)
+                        wx.CallAfter(self._dispatch_packet, packet, token)
                 except asyncio.TimeoutError:
+                    if not self._is_current_connection(token):
+                        return
                     self.session_token = None
                     self.session_expires_at = None
                     self.refresh_token = None
                     self.refresh_expires_at = None
+                    self._mark_auth_request(token)
                     await self._send_authorize(websocket, username, password)
             else:
+                if not self._is_current_connection(token):
+                    return
                 self.session_token = None
                 self.session_expires_at = None
+                self._mark_auth_request(token)
                 await self._send_authorize(websocket, username, password)
 
-            while not self.should_stop:
+            while not self.should_stop and self._is_current_connection(token):
                 try:
                     message = await asyncio.wait_for(websocket.recv(), timeout=1.0)
                     packet = json.loads(message)
-                    wx.CallAfter(self._handle_packet, packet)
+                    wx.CallAfter(self._dispatch_packet, packet, token)
                 except asyncio.TimeoutError:
                     continue
                 except websockets.exceptions.ConnectionClosed:
                     break
         except TLSUserDeclinedError:
-            self.last_fatal_error = "TLS certificate was not trusted; connection aborted."
-            wx.CallAfter(
-                self.main_window.add_history,
-                self.last_fatal_error,
-                "activity",
-            )
+            if self._is_current_connection(token):
+                self.last_fatal_error = "TLS certificate was not trusted; connection aborted."
+                wx.CallAfter(
+                    self.main_window.add_history,
+                    self.last_fatal_error,
+                    "activity",
+                )
         except ssl.SSLCertVerificationError:
-            self.last_fatal_error = "TLS certificate verification failed; connection aborted."
-            LOG.exception("TLS certificate verification failed")
+            if self._is_current_connection(token):
+                self.last_fatal_error = "TLS certificate verification failed; connection aborted."
+                LOG.exception("TLS certificate verification failed")
         except ssl.SSLError:
-            self.last_fatal_error = "TLS certificate check failed; connection aborted."
-            LOG.exception("TLS certificate check failed")
+            if self._is_current_connection(token):
+                self.last_fatal_error = "TLS certificate check failed; connection aborted."
+                LOG.exception("TLS certificate check failed")
         except ClientPacketError:
-            self.last_fatal_error = (
-                "The client could not send a valid login packet; reconnect aborted."
-            )
-            LOG.exception("Refusing to retry after a local packet validation failure")
+            if self._is_current_connection(token):
+                self.last_fatal_error = (
+                    "The client could not send a valid login packet; reconnect aborted."
+                )
+                LOG.exception("Refusing to retry after a local packet validation failure")
         except Exception:
             import traceback
 
             traceback.print_exc()
         finally:
-            self.connected = False
-            self.ws = None
+            if self._auth_request_token is token:
+                self._auth_request_token = None
+                self._auth_request_sent_at = None
+            # Only the live attempt may reset state or report a loss. A stale
+            # thread finishing late must leave the new session untouched.
+            is_current = self._is_current_connection(token)
+            if is_current:
+                self.connected = False
+                self.ws = None
+                if not self.should_stop and self._is_active_manager():
+                    wx.CallAfter(self.main_window.on_connection_lost)
             if websocket:
                 try:
                     await websocket.close()
@@ -251,8 +342,6 @@ class NetworkManager:
                     import traceback
 
                     traceback.print_exc()
-            if not self.should_stop:
-                wx.CallAfter(self.main_window.on_connection_lost)
 
     async def _send_authorize(self, websocket, username, password):
         """Send the authorize packet after connecting."""
@@ -561,14 +650,21 @@ class NetworkManager:
             wait: If True, wait for the thread to fully stop
             timeout: Maximum time to wait for thread to stop (seconds)
         """
+        # Invalidate this generation first: its thread may be blocked closing
+        # a dead socket and must not report a loss or reset newer state later.
+        self._connection_token = None
         self.should_stop = True
         self.connected = False
 
+        websocket = self.ws
+        loop = self.loop
+        self.ws = None
+
         # Close websocket if it exists
-        if self.ws and self.loop:
+        if websocket and loop and not loop.is_closed():
             try:
                 # Schedule close in the async loop
-                asyncio.run_coroutine_threadsafe(self.ws.close(), self.loop)
+                asyncio.run_coroutine_threadsafe(websocket.close(), loop)
             except (OSError, RuntimeError) as exc:
                 LOG.debug("Failed to schedule websocket close: %s", exc)
 
@@ -600,8 +696,15 @@ class NetworkManager:
 
             traceback.print_exc()
             self.connected = False
-            wx.CallAfter(self.main_window.on_connection_lost)
+            if self._is_active_manager():
+                wx.CallAfter(self.main_window.on_connection_lost)
             return False
+
+    def _dispatch_packet(self, packet, token) -> None:
+        """Handle a packet only while its connection generation is still live."""
+        if not self._is_current_connection(token):
+            return
+        self._handle_packet(packet)
 
     def _handle_packet(self, packet):
         """
@@ -610,10 +713,22 @@ class NetworkManager:
         Args:
             packet: Dictionary received from server
         """
+        if not self._is_active_manager():
+            LOG.debug("Ignoring packet from a replaced network manager")
+            return
         if not self._validate_incoming_packet(packet):
             return
 
         packet_type = packet.get("type")
+        if packet_type in {
+            "authorize_success",
+            "refresh_session_success",
+            "refresh_session_failure",
+            "disconnect",
+        }:
+            # A definitive login response arrived; retries may proceed again.
+            self._auth_request_token = None
+            self._auth_request_sent_at = None
 
         if packet_type in {"authorize_success", "refresh_session_success"}:
             self._handle_authorize_success(packet, packet_type)
