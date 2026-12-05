@@ -47,7 +47,7 @@ def main() -> int:
         "server/Containerfile",
         "-t",
         SERVER_IMAGE,
-        "server",
+        ".",
     ]
     if run(server_build, cwd=repo_root) != 0:
         return 1

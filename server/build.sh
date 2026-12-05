@@ -10,6 +10,6 @@ if ! uv run --project . pyinstaller --version >/dev/null 2>&1; then
 fi
 
 echo "Building PlayPalace server executable..."
-uv run --project . pyinstaller -y --clean --noconfirm --noconsole --name PlayPalaceServer --hidden-import babel --hidden-import fluent_compiler --hidden-import fluent_compiler.bundle --hidden-import fluent_compiler.resource --hidden-import fluent_compiler.runtime --collect-submodules server --collect-data server --onefile main.py
+uv run --project . pyinstaller -y --clean --noconfirm --noconsole --name PlayPalaceServer --hidden-import babel --hidden-import fluent_compiler --hidden-import fluent_compiler.bundle --hidden-import fluent_compiler.resource --hidden-import fluent_compiler.runtime --collect-submodules server --collect-data server --paths .. --onefile main.py
 
 echo "Server build complete: dist/PlayPalaceServer"

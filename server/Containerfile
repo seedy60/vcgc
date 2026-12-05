@@ -7,8 +7,12 @@ ARG APP_DIR=/app/server
 ENV APP_USER=${APP_USER}
 WORKDIR ${APP_DIR}
 
-COPY . ./
-RUN uv sync --frozen --no-dev --python python3.11 \
+# The build context is the repository root so the shared version file and
+# desktop audio assets are available to the server build.
+COPY playpalace_version.py ./
+COPY server/ ./
+COPY clients/desktop/sounds /app/clients/desktop/sounds
+RUN uv sync --frozen --no-dev --python python3.13 \
     && chown -R ${APP_USER}:${APP_USER} ${APP_DIR}
 USER ${APP_USER}
 

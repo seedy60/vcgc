@@ -14,7 +14,7 @@ Write-Host "Building PlayPalace..."
 
 Push-Location $ClientDir
 try {
-	uv run --project $ClientDir pyinstaller -y --clean --onedir --noconsole --name PlayPalace --add-data "sounds;sounds" client.py
+	uv run --project $ClientDir pyinstaller -y --clean --onedir --noconsole --name PlayPalace --paths ../.. --add-data "sounds;sounds" client.py
 	if ($LASTEXITCODE -ne 0) {
 		throw "PyInstaller failed."
 	}

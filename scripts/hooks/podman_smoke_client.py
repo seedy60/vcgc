@@ -62,7 +62,10 @@ def main() -> int:
         "python",
         "-m",
         "compileall",
-        "clients/desktop",
+        "-q",
+        "-x",
+        r"\.venv",
+        ".",
     ]
     return run(smoke_cmd, cwd=repo_root)
 

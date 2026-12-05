@@ -9,6 +9,7 @@ from typing import Iterable, Set, get_args
 
 import pytest
 
+from playpalace_version import __version__
 from server.network.packet_models import (
     CLIENT_TO_SERVER_PACKET_ADAPTER,
     SERVER_TO_CLIENT_PACKET_ADAPTER,
@@ -61,7 +62,7 @@ SERVER_TO_CLIENT_SAMPLES = [
     {
         "type": "authorize_success",
         "username": "user",
-        "version": "2523",
+        "version": __version__,
         "session_token": "atok",
         "session_expires_at": 999999,
         "refresh_token": "rtok",
@@ -70,7 +71,7 @@ SERVER_TO_CLIENT_SAMPLES = [
     {
         "type": "refresh_session_success",
         "username": "user",
-        "version": "2523",
+        "version": __version__,
         "session_token": "atok",
         "session_expires_at": 999999,
         "refresh_token": "rtok",

@@ -13,6 +13,7 @@ from pathlib import Path
 
 # Add parent directory to path to import sound_manager and network_manager
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from playpalace_version import __version__
 from . import slash_commands
 from sound_manager import SoundManager
 from network_manager import NetworkManager
@@ -77,7 +78,7 @@ class MainWindow(wx.Frame):
 
         super().__init__(
             parent=None,
-            title="PlayPalace 2523",
+            title=f"PlayPalace {__version__}",
             size=self.ui_cfg.window_size,
         )
 

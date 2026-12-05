@@ -2,6 +2,7 @@ import types
 
 import pytest
 
+from playpalace_version import __version__
 from ui import main_window as main_mod
 
 
@@ -392,7 +393,7 @@ def test_on_authorize_success_resets_menu_cache(monkeypatch):
     window = make_window_stub(monkeypatch, should_connect=True)
     window.connected = False
 
-    window.on_authorize_success({"version": "2523", "username": "alice"})
+    window.on_authorize_success({"version": __version__, "username": "alice"})
 
     assert window.connected is True
     assert window._force_menu_apply is True

@@ -3,13 +3,22 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
-read_pyproject_version() {
-  local project_dir="$1"
+# Python needs a native path when this runs from Git Bash on Windows.
+ROOT_PY="$ROOT"
+if command -v cygpath >/dev/null 2>&1; then
+  ROOT_PY="$(cygpath -m "$ROOT")"
+fi
+
+read_app_version() {
   python - <<PY
-import pathlib, tomllib
-path = pathlib.Path(r"${ROOT}") / pathlib.Path("$project_dir/pyproject.toml")
-data = tomllib.loads(path.read_text())
-print(data["project"]["version"])
+import importlib.util
+import pathlib
+
+path = pathlib.Path(r"${ROOT_PY}") / "playpalace_version.py"
+spec = importlib.util.spec_from_file_location("playpalace_version", path)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+print(module.__version__)
 PY
 }
 
@@ -25,13 +34,9 @@ maybe_append_sha() {
 }
 
 get_client_version() {
-  local version
-  version=$(read_pyproject_version clients/desktop)
-  maybe_append_sha "$version"
+  maybe_append_sha "$(read_app_version)"
 }
 
 get_server_version() {
-  local version
-  version=$(read_pyproject_version server)
-  maybe_append_sha "$version"
+  maybe_append_sha "$(read_app_version)"
 }

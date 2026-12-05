@@ -1,4 +1,4 @@
-"""Entry point for running the PlayPalace 2523 server with uv run main.py."""
+"""Entry point for running the PlayPalace server with uv run main.py."""
 
 import argparse
 import asyncio
@@ -14,13 +14,14 @@ if _parent_dir not in sys.path:
 # Change to script directory so relative paths work
 os.chdir(_script_dir)
 
+from server import __version__  # noqa: E402
 from server.core.server import run_server  # noqa: E402
 
 
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
-        description="PlayPalace 2523 Server",
+        description=f"PlayPalace {__version__} Server",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:

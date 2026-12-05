@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "playpalace-client"
-version = "2523"
-description = "PlayPalace 2523 Game Client"
+dynamic = ["version"]
+description = "PlayPalace Game Client"
 requires-python = ">=3.13"
 dependencies = [
     "wxPython>=4.2.5",
@@ -21,6 +21,10 @@ dependencies = [
 
 [project.scripts]
 playpalace-client = "client:main"
+
+[tool.hatch.metadata.hooks.custom]
+
+[tool.hatch.build.hooks.custom]
 
 [tool.hatch.build.targets.wheel]
 packages = ["."]

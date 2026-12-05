@@ -8,7 +8,7 @@
   </head>
   <body>
     <main>
-      <h1>PlayPalace 2523 Web</h1>
+      <h1>PlayPalace Web</h1>
 
       <section class="panel">
         <div class="row">
@@ -251,7 +251,7 @@
           await loadScript(`./libs/marked.min.js?${cacheBust}`, { optional: true });
           await loadScript(`./libs/purify.min.js?${cacheBust}`, { optional: true });
 
-          const version = String(window.PLAYPALACE_WEB_VERSION || "2523").trim();
+          const version = String(window.PLAYPALACE_WEB_VERSION || "").trim();
           await loadScript(`./app.js?v=${encodeURIComponent(version)}&${cacheBust}`, {
             type: "module",
           });

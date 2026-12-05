@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -208,7 +208,6 @@ wheels = [
 
 [[package]]
 name = "playpalace-server"
-version = "2523"
 source = { editable = "." }
 dependencies = [
     { name = "argon2-cffi" },

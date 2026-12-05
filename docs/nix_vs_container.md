@@ -14,8 +14,8 @@ PlayPalace already ships `flake.nix`, `shell.nix`, and multiple Containerfiles. 
 
 ## Containerfiles in this repo
 - `packaging/containers/base/Containerfile` defines the uv-enabled base image shared by every other image. Build it first via `podman build packaging/containers/base -t playpalace/base:latest`.
-- `server/Containerfile` builds the websocket game server. Build with `podman build -f server/Containerfile server -t playpalace/server:latest` (after the base image exists) and run via `podman run --rm -p 8000:8000 playpalace/server:latest`.
-- `clients/desktop/Containerfile` bundles the wxPython desktop client for headless testing or remote GUI sessions. Build with `podman build -f clients/desktop/Containerfile clients/desktop -t playpalace/client:latest`. Run with X11/Wayland forwarding, e.g. `podman run --rm -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix playpalace/client:latest python client.py`.
+- `server/Containerfile` builds the websocket game server. Build from the repository root with `podman build -f server/Containerfile -t playpalace/server:latest .` (after the base image exists) and run via `podman run --rm -p 8000:8000 playpalace/server:latest`. The root context lets the image copy the shared `playpalace_version.py` and the desktop audio assets the server build includes.
+- `clients/desktop/Containerfile` bundles the wxPython desktop client for headless testing or remote GUI sessions. Build from the repository root with `podman build -f clients/desktop/Containerfile -t playpalace/client:latest .`. Run with X11/Wayland forwarding, e.g. `podman run --rm -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix playpalace/client:latest python client.py`.
 
 ## Blended workflows
 - **Hadolint as a bridge:** use the `hadolint-containerfiles` manual hook (`uv tool run pre-commit run hadolint-containerfiles`) or directly invoke `podman run --rm --mount type=bind,source=$PWD,target=/workspace,ro docker.io/hadolint/hadolint:latest packaging/containers/base/Containerfile server/Containerfile clients/desktop/Containerfile` so devs and CI lint identical Containerfiles before builds.

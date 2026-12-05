@@ -1,8 +1,14 @@
 <Project Sdk="WixToolset.Sdk/4.0.2">
   <PropertyGroup>
     <InstallerPlatform>x64</InstallerPlatform>
-    <DefineConstants>ClientSource=..\..\..\..\clients\desktop\dist\PlayPalace</DefineConstants>
+    <_VersionFile>$(MSBuildThisFileDirectory)..\..\..\..\playpalace_version.py</_VersionFile>
+    <_VersionFileContents>$([System.IO.File]::ReadAllText($(_VersionFile)))</_VersionFileContents>
+    <AppVersion>$([System.Text.RegularExpressions.Regex]::Match($(_VersionFileContents), `__version__\s*=\s*"([^"]+)"`).Groups[1].Value)</AppVersion>
+    <DefineConstants>ClientSource=..\..\..\..\clients\desktop\dist\PlayPalace;AppVersion=$(AppVersion)</DefineConstants>
   </PropertyGroup>
+  <Target Name="ValidateAppVersion" BeforeTargets="Build">
+    <Error Condition="'$(AppVersion)' == ''" Text="Could not read the version from playpalace_version.py." />
+  </Target>
   <ItemGroup>
     <PackageReference Include="WixToolset.Util.wixext" Version="4.0.2" />
     <PackageReference Include="WixToolset.UI.wixext" Version="4.0.2" />

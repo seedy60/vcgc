@@ -14,7 +14,7 @@ if [[ "$(uname -s)" != MINGW* && "$(uname -s)" != CYGWIN* ]]; then
   DELIM=":"
 fi
 
-uv run --project . pyinstaller -y --clean --onedir --noconsole --name PlayPalace --add-data "sounds${DELIM}sounds" client.py
+uv run --project . pyinstaller -y --clean --onedir --noconsole --name PlayPalace --paths ../.. --add-data "sounds${DELIM}sounds" client.py
 
 DIST_DIR="dist/PlayPalace"
 INTERNAL="$DIST_DIR/_internal/sounds"

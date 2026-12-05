@@ -27,7 +27,8 @@ $commonArgs = @(
     "--hidden-import", "fluent_compiler.bundle",
     "--hidden-import", "fluent_compiler.resource",
     "--hidden-import", "fluent_compiler.runtime",
-    "--collect-submodules", "server"
+    "--collect-submodules", "server",
+    "--paths", ".."
 )
 
 uv run --project . pyinstaller $commonArgs --onefile $entry

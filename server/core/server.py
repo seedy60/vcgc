@@ -51,9 +51,9 @@ from ..messages.localization import Localization
 from .ui.common_flows import show_yes_no_menu
 from .documents.manager import DocumentManager
 from ..network.packet_models import CLIENT_TO_SERVER_PACKET_ADAPTER
+from .. import __version__ as VERSION
 
 
-VERSION = "2523"
 BOOTSTRAP_WARNING_ENV = "PLAYPALACE_SUPPRESS_BOOTSTRAP_WARNING"
 PACKET_LOGGER = logging.getLogger("playpalace.packets")
 LOG = logging.getLogger("playpalace.server")
@@ -126,7 +126,7 @@ def _ensure_var_server_dir() -> Path:
 
 class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
     """
-    Main PlayPalace 2523 server.
+    Main PlayPalace server.
 
     Coordinates all components: network, auth, tables, games, and persistence.
     """

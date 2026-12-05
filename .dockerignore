@@ -1,0 +1,14 @@
+.git
+.github
+.gitignore
+**/__pycache__
+**/*.pyc
+**/.mypy_cache
+**/.pytest_cache
+**/.ruff_cache
+**/.venv
+**/build
+**/dist
+**/node_modules
+**/test-results
+var

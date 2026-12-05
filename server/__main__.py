@@ -1,15 +1,16 @@
-"""Entry point for running the PlayPalace 2523 server."""
+"""Entry point for running the PlayPalace server."""
 
 import argparse
 import asyncio
 
+from . import __version__
 from .core.server import run_server
 
 
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
-        description="PlayPalace 2523 Server",
+        description=f"PlayPalace {__version__} Server",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -56,7 +57,7 @@ Examples:
         parser.error("Both --ssl-cert and --ssl-key must be provided together")
 
     protocol = "wss" if args.ssl_cert else "ws"
-    print(f"Starting PlayPalace 2523 server on {protocol}://{args.host}:{args.port}")
+    print(f"Starting PlayPalace {__version__} server on {protocol}://{args.host}:{args.port}")
 
     asyncio.run(
         run_server(

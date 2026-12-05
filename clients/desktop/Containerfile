@@ -10,10 +10,11 @@ ARG APP_DIR=/app/client
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+       git \
        libgtk-3-dev \
        libglu1-mesa \
        libnss3 \
-       libtiff5 \
+       libtiff6 \
        libsm6 \
        libxrender1 \
        libxext6 \
@@ -23,13 +24,16 @@ RUN apt-get update \
        libxkbcommon0 \
        libxtst6 \
        libpulse0 \
-       libasound2 \
+       libasound2t64 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR ${APP_DIR}
 
-COPY . ./
-RUN uv sync --frozen --no-dev --python python3.11 \
+# The build context is the repository root so the shared version file is
+# available to the client build.
+COPY playpalace_version.py ./
+COPY clients/desktop/ ./
+RUN uv sync --frozen --no-dev --python python3.13 \
     && chown -R ${APP_USER}:${APP_USER} ${APP_DIR}
 USER ${APP_USER}
 

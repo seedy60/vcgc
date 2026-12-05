@@ -1,8 +1,8 @@
 [project]
 name = "playpalace-server"
-version = "2523"
-description = "PlayPalace 2523 Game Server"
-readme = { text = "PlayPalace 2523 game server. See the repository README and `docs/design/` for documentation.", content-type = "text/markdown" }
+dynamic = ["version"]
+description = "PlayPalace Game Server"
+readme = { text = "PlayPalace game server. See the repository README and `docs/design/` for documentation.", content-type = "text/markdown" }
 requires-python = ">=3.13"
 dependencies = [
     "websockets>=14.0",
@@ -40,6 +40,10 @@ filterwarnings = [
     "ignore:.*If.__init__ missing 1 required positional argument.*:DeprecationWarning:fluent_compiler",
     "ignore:.*Module.__init__ got an unexpected keyword argument.*:DeprecationWarning:fluent_compiler",
 ]
+
+[tool.hatch.metadata.hooks.custom]
+
+[tool.hatch.build.hooks.custom]
 
 [tool.hatch.build.targets.wheel]
 packages = ["."]

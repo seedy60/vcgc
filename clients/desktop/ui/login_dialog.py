@@ -10,6 +10,7 @@ from pathlib import Path
 
 # Add parent directory to path to import config_manager
 sys.path.insert(0, str(Path(__file__).parent.parent))
+from playpalace_version import __version__
 from config_manager import ConfigManager
 from ui.enhance_wx.tree_selection import ManagedTreeCtrl
 from ui.config_sharing import (
@@ -55,7 +56,7 @@ class LoginDialog(wx.Dialog):
         sizer = wx.BoxSizer(wx.VERTICAL)
 
         # Title
-        title = wx.StaticText(self.panel, label="PlayPalace 2523.")
+        title = wx.StaticText(self.panel, label=f"PlayPalace {__version__}.")
         title_font = title.GetFont()
         title_font.PointSize += 4
         title_font = title_font.Bold()
