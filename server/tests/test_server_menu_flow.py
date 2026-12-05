@@ -53,7 +53,10 @@ async def test_handle_chat_local_not_in_table_reaches_lobby(server):
     def find_user_table(username):
         return table if username == "InTable" else None
 
-    server._tables = SimpleNamespace(find_user_table=find_user_table)
+    server._tables = SimpleNamespace(
+        find_user_table=find_user_table,
+        get_all_tables=lambda: [],
+    )
 
     client = SimpleNamespace(username=host.username)
     await server._handle_chat(client, {"convo": "local", "message": "hi"})
@@ -66,6 +69,41 @@ async def test_handle_chat_local_not_in_table_reaches_lobby(server):
     assert host.connection.sent[-1]["message"] == "hi"
     assert not in_table.connection.sent
     assert not pending.connection.sent
+
+
+def test_auto_join_finished_table_sends_back_to_tables_menu(server):
+    """Joining a finished game must not seat the user in an empty menu."""
+    from server.core.tables.manager import TableManager
+    from server.core.tables.table import Table
+    from server.game_utils.game_status import GameStatus
+
+    manager = TableManager()
+    manager._server = server
+    server._tables = manager
+
+    table = Table(table_id="t1", game_type="chameleon", host="Host")
+    table._manager = manager
+    table._server = server
+
+    class FinishedGame:
+        status = GameStatus.FINISHED
+        _destroyed = False
+
+        def to_json(self) -> str:
+            return "{}"
+
+    table._game = FinishedGame()
+    manager._tables["t1"] = table
+
+    user = make_network_user("Late")
+    shown: list[str] = []
+    server._show_tables_menu = lambda target, game_type: shown.append(game_type) or True
+
+    server._auto_join_table(user, table, "chameleon")
+
+    assert shown == ["chameleon"]
+    assert table.members == []
+    assert user.username not in server._user_states
 
 
 @pytest.mark.asyncio
@@ -87,7 +125,10 @@ async def test_handle_keybind_whos_at_table_when_not_in_game(server):
     def find_user_table(username):
         return table if username == "InTable" else None
 
-    server._tables = SimpleNamespace(find_user_table=find_user_table)
+    server._tables = SimpleNamespace(
+        find_user_table=find_user_table,
+        get_all_tables=lambda: [],
+    )
 
     client = SimpleNamespace(username=caller.username)
     await server._handle_keybind(

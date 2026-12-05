@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from server.core.server import Server
+from server.game_utils.game_status import GameStatus
 
 
 class DummyTable:
@@ -41,6 +42,7 @@ class DummyTablesManager:
 class DummyGame:
     def __init__(self):
         self.players = [SimpleNamespace(is_bot=True, name="BotOne", id="bot-1")]
+        self.status = GameStatus.WAITING
         self.rebuilt = False
         self.keybinds_setup = False
         self.rebuilt_players = []

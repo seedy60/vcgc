@@ -137,7 +137,10 @@ def test_on_client_disconnect_keeps_members_when_not_last(server):
             slice(None), [m for m in members if m.username != username]
         ),
     )
-    server._tables = SimpleNamespace(find_user_table=lambda username: table)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: table,
+        get_all_tables=lambda: [table],
+    )
 
     client = SimpleNamespace(username="alice", address="addr")
     server._on_client_disconnect = Server._on_client_disconnect.__get__(server, Server)
@@ -160,6 +163,8 @@ def test_on_client_disconnect_removes_last_member(server):
             self.called = False
 
         def get_player_by_id(self, player_id):
+            if self.called:
+                return None
             return SimpleNamespace(id=player_id) if player_id == self.player_id else None
 
         def _perform_leave_game(self, player):
@@ -167,13 +172,17 @@ def test_on_client_disconnect_removes_last_member(server):
 
     members = [SimpleNamespace(username="alice")]
     table = SimpleNamespace(
+        table_id="t1",
         members=members,
         game=DummyGame(user.uuid),
         remove_member=lambda username: members.__setitem__(
             slice(None), [m for m in members if m.username != username]
         ),
     )
-    server._tables = SimpleNamespace(find_user_table=lambda username: table)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: table,
+        get_all_tables=lambda: [table],
+    )
 
     client = SimpleNamespace(username="alice", address="addr")
     server._on_client_disconnect = Server._on_client_disconnect.__get__(server, Server)

@@ -111,6 +111,9 @@ class DummyLobbyGame(LobbyActionsMixin):
     def rebuild_all_menus(self) -> None:
         self.rebuild_count += 1
 
+    def clear_transient_display(self, player: Player) -> None:
+        pass
+
     def broadcast_l(self, key: str, **kwargs) -> None:
         self.broadcasts.append((key, kwargs))
 

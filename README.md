@@ -387,6 +387,7 @@ Note: many games are still works in progress.
 - **1-4-24** - Dice game where you keep 1 and 4, score the rest
 - **Left Right Center** - Dice-and-chip elimination game
 - **Age of Heroes** - Civilization-building card game (cities, monument, or last standing)
+- **Chameleon** - Party game where everyone knows the secret word except the Chameleon
 
 Each implementation lives under `server/games/<game>/` (see `server/games/registry.py` for the registration map), so you can inspect or extend the rules directly in code after finding the title here.
 

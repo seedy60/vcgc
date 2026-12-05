@@ -384,3 +384,25 @@ def test_on_server_status_records_last_message():
 
     assert window.last_server_status_packet == packet
     assert "Server maintenance in progress" in window.last_status_announcement
+
+
+def test_unchanged_menu_packet_restores_menu_cleared_from_the_list():
+    """A repeated menu must not be skipped when the list no longer shows it."""
+    window = make_window()
+    packet = {
+        "menu_id": "main_menu",
+        "items": [{"text": "Play", "id": "play"}, {"text": "Logout", "id": "logout"}],
+        "multiletter_enabled": True,
+        "grid_enabled": False,
+        "grid_width": 1,
+    }
+    window.on_server_menu(packet)
+    assert window.menu_list.items == ["Play", "Logout"]
+
+    # The list can be emptied without the remembered menu state changing;
+    # skipping the next packet would leave the window with no menu at all.
+    window.menu_list.Clear()
+    window.on_server_menu(packet)
+
+    assert window.menu_list.items == ["Play", "Logout"]
+    assert window.current_menu_item_ids == ["play", "logout"]

@@ -71,16 +71,19 @@ class Table(DataClassJSONMixin):
             self.game_json = value.to_json()
 
     def add_member(self, username: str, user: "User", as_spectator: bool = False) -> None:
-        """Add a member to the table.
+        """Add a member to the table, refreshing an existing member's role.
 
         Args:
             username: Member username.
             user: User instance.
             as_spectator: True to join as spectator.
         """
-        # Check if already a member
+        # Refresh the flags for an existing member so a stale player/spectator
+        # role does not survive reconnects or role changes.
         for member in self.members:
             if member.username == username:
+                member.is_spectator = as_spectator
+                self._users[username] = user
                 return
 
         self.members.append(TableMember(username=username, is_spectator=as_spectator))

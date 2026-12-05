@@ -455,6 +455,9 @@ class SorryGame(Game):
     def _finish_game(self, winner: Player) -> None:
         self.game_active = False
         self.status = GameStatus.FINISHED
+        # This game ends without calling finish_game(), so sync the table here
+        # to keep the finished table out of the joinable list.
+        self._sync_table_status()
         self.play_sound("game_pig/wingame.ogg")
         self.broadcast_l("game-winner", player=winner.name)
         self.rebuild_all_menus()

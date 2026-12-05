@@ -356,7 +356,12 @@ class Game(
         return None
 
     def _sync_table_status(self) -> None:
-        """Synchronize table status with game status."""
+        """Synchronize table status with game status.
+
+        Called when the game changes lifecycle state (notably from
+        ``finish_game()``) so table listings and join guards agree with the
+        game. Safe when the game has no owning table.
+        """
         if self._table:
             self._table.status = self.status
 

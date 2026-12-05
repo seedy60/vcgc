@@ -8,4 +8,4 @@ The browser client keeps its own cache-busting version in
 ``clients/web/version.js``, as documented in ``clients/web/AGENTS.md``.
 """
 
-__version__ = "2524"
+__version__ = "2524.1 (preview)"

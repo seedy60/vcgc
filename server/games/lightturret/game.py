@@ -435,6 +435,9 @@ class LightTurretGame(Game):
         # Mark status as finished to disable turn actions, but keep game_active
         # True until sounds finish playing (so ticks continue)
         self.status = GameStatus.FINISHED
+        # finish_game() is delayed until the sounds finish, so sync the table
+        # here too to stop it being listed as joinable during that window.
+        self._sync_table_status()
 
         self.broadcast_l("lightturret-game-over")
 

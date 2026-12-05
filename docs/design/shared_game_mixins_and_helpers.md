@@ -159,6 +159,7 @@ What it gives you:
 - result persistence
 - ratings update
 - end-screen presentation pipeline
+- central table-status sync, so finished tables stop being joinable
 
 Typical expectations on `Game`:
 - `build_game_result()`
@@ -166,6 +167,7 @@ Typical expectations on `Game`:
 - `get_type()`
 - `get_active_players()`
 - `destroy()`
+- `_sync_table_status()`
 
 Representative consumers:
 - [HoldemGame](/home/jjm/code/PlayPalace11/server/games/holdem/game.py)

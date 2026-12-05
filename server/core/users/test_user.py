@@ -214,6 +214,10 @@ class MockUser(User):
         self.editboxes.clear()
         self.messages.append(Message("clear_ui", {}))
 
+    def queue_packet(self, packet: dict[str, Any]) -> None:
+        """Record a queued packet, mirroring NetworkUser's send queue."""
+        self.messages.append(Message("queued_packet", dict(packet)))
+
     # Test helper methods
 
     def get_spoken_messages(self) -> list[str]:

@@ -23,6 +23,7 @@ class GameResultMixin:
         players: list[Player].
         sound_scheduler_tick: int.
         _table: Table or server reference.
+        _sync_table_status() -> None.
         _is_transient_display_open(player) -> bool.
         _close_transient_display(player, rebuild_menu=False).
         get_user(player) -> User | None.
@@ -35,7 +36,9 @@ class GameResultMixin:
         """Mark the game as finished, persist result, and optionally show end screen.
 
         Call this instead of setting status directly to ensure proper cleanup.
-        If no humans remain, the table is automatically destroyed.
+        The owning table's status is updated to finished as well, so a finished
+        table is no longer advertised as joinable. If no humans remain, the
+        table is automatically destroyed.
 
         Args:
             show_end_screen: Whether to show the end screen (default True).
@@ -43,6 +46,9 @@ class GameResultMixin:
         """
         self.game_active = False
         self.status = GameStatus.FINISHED
+        # Update the table centrally so every game that ends through this path
+        # stops lingering in the joinable tables list.
+        self._sync_table_status()
 
         # Build and persist the game result
         result = self.build_game_result()

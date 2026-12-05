@@ -3,6 +3,8 @@
 from typing import TYPE_CHECKING, Any
 import uuid
 
+from server.game_utils.game_status import GameStatus
+
 from .table import Table
 
 if TYPE_CHECKING:
@@ -64,11 +66,34 @@ class TableManager:
         return [t for t in self._tables.values() if t.game_type == game_type]
 
     def get_waiting_tables(self, game_type: str | None = None) -> list[Table]:
-        """Get all tables in waiting status."""
+        """Get tables that can accept new players.
+
+        A table is not joinable once its game finished. ``finish_game()``
+        updates the table status, so finished tables normally drop out through
+        the status check alone; the game check is a fallback for tables
+        restored from older saves and for games that set their status directly.
+
+        Args:
+            game_type: Optional game type to filter by.
+
+        Returns:
+            Waiting tables whose game is still live.
+        """
         tables = self._tables.values()
         if game_type:
             tables = [t for t in tables if t.game_type == game_type]
-        return [t for t in tables if t.status == "waiting"]
+        return [
+            t
+            for t in tables
+            if t.status == GameStatus.WAITING
+            and not (
+                t.game
+                and (
+                    t.game.status == GameStatus.FINISHED
+                    or getattr(t.game, "_destroyed", False)
+                )
+            )
+        ]
 
     def find_user_table(self, username: str) -> Table | None:
         """Find the table a user is currently in."""

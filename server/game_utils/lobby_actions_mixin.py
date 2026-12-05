@@ -61,6 +61,7 @@ class LobbyActionsMixin:
         broadcast_l(), broadcast_sound().
         prestart_validate(), on_start().
         attach_user(), rebuild_all_menus().
+        clear_transient_display().
         get_all_enabled_actions().
         _get_keybind_for_action().
         setup_keybinds(), setup_player_actions().
@@ -167,6 +168,10 @@ class LobbyActionsMixin:
 
     def _perform_leave_game(self, player: "Player") -> None:
         """Leave the game."""
+        # Clear any open transient display first: it suppresses menu rebuilds,
+        # so a disconnect would otherwise restore the player to no menu at all.
+        self.clear_transient_display(player)
+
         # Spectators can always leave cleanly (no bot replacement)
         if player.is_spectator:
             self.players = [p for p in self.players if p.id != player.id]
@@ -197,8 +202,8 @@ class LobbyActionsMixin:
                 self.destroy()
                 return
 
-                # Rebuild menus for remaining players
-                self.rebuild_all_menus()
+            # Rebuild menus for remaining players
+            self.rebuild_all_menus()
             return
 
         # Lobby or bot leaving: fully remove the player

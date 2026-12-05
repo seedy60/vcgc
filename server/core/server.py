@@ -47,6 +47,7 @@ from .users.network_user import NetworkUser
 from .users.base import MenuItem, EscapeBehavior, TrustLevel
 from .users.preferences import UserPreferences, DiceKeepingStyle, PREF_CATEGORIES, PrefMeta
 from ..games.registry import GameRegistry, get_game_class
+from ..game_utils.game_status import GameStatus
 from ..messages.localization import Localization
 from .ui.common_flows import show_yes_no_menu
 from .documents.manager import DocumentManager
@@ -1002,6 +1003,11 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
                 table.game = game
                 game._table = table
 
+                # A table saved before finish-game status syncing may still
+                # look joinable; repair it so old saves honor the invariant.
+                if game.status == GameStatus.FINISHED:
+                    table.status = GameStatus.FINISHED
+
                 # Setup keybinds (runtime only, not serialized)
                 game.setup_keybinds()
                 if hasattr(game, "_reset_transcripts"):
@@ -1129,13 +1135,20 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
             user = self._users.get(username)
 
             if table and user:
+                player = None
                 if table.game:
                     player = table.game.get_player_by_id(user.uuid)
                     if player:
                         table.game._perform_leave_game(player)
-                # Keep membership for rejoin unless this was the last member
-                if len(table.members) <= 1:
-                    table.remove_member(username)
+                        # Mid-game leaves keep a bot with the same player id so
+                        # the user can rejoin; lobby and spectator leaves remove
+                        # the player entirely.
+                        player = table.game.get_player_by_id(user.uuid)
+                # A membership without a player is stale: it would route future
+                # logins to a table that cannot show them a game menu. Skip the
+                # cleanup when leaving destroyed the table (it is unreachable).
+                if player is None and self._tables.find_user_table(username) is table:
+                    self._drop_table_membership(table, username)
 
             # Only broadcast offline if user was approved and not banned
             if user and user.approved and user.trust_level != TrustLevel.BANNED:
@@ -1441,23 +1454,72 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
         user.speak_l("account-request", buffer="activity")
         user.play_sound("accountrequest.ogg")
 
+    def _drop_table_membership(self, table: "Table", username: str) -> None:
+        """Remove a table membership when the table still lists the user.
+
+        Args:
+            table: Table that may still list the user as a member.
+            username: Member to detach.
+        """
+        if any(member.username == username for member in table.members):
+            table.remove_member(username)
+
     def _restore_login_table(self, user: NetworkUser, username: str) -> bool:
-        """Attempt to restore a user into their existing table."""
-        table = self._tables.find_user_table(username)
-        if not (table and table.game):
+        """Attempt to restore a user into their existing table.
+
+        Only returns True when the user was attached to a live table and given
+        a game menu. Every membership is inspected because a user can end up
+        listed in more than one table (for example a saved table plus a live
+        one): the first restorable table wins. Tables that list the user
+        without a matching player, without a game, or whose game already
+        finished cannot show a game menu; those memberships are cleared so
+        they can neither shadow a live table nor leave the client with no
+        menu after login, and the caller shows the main menu instead.
+
+        Args:
+            user: User who just logged in.
+            username: Username used to look up table membership.
+
+        Returns:
+            True if the user's table UI was restored, False otherwise.
+        """
+        tables = [
+            table
+            for table in self._tables.get_all_tables()
+            if any(member.username == username for member in table.members)
+        ]
+        if not tables:
             return False
 
-        game = table.game
+        restorable = []
+        for table in tables:
+            game = table.game
+            player = game.get_player_by_id(user.uuid) if game else None
+            if game and player and game.status != GameStatus.FINISHED and not game._destroyed:
+                restorable.append((table, game, player))
+
+        if not restorable:
+            for table in tables:
+                self._drop_table_membership(table, username)
+            return False
+
+        table, game, player = restorable[0]
+        # A user can only play at one table; clear every other membership so
+        # find_user_table() routes later menu actions to the restored game.
+        for other in tables:
+            if other is not table:
+                self._drop_table_membership(other, username)
+
         table.attach_user(username, user)
-        table.add_member(username, user, as_spectator=False)
-        player = game.get_player_by_id(user.uuid)
-        if not player:
-            return True
+        table.add_member(username, user, as_spectator=player.is_spectator)
 
         was_bot = player.is_bot
         if was_bot:
             player.is_bot = False
         game.attach_user(player.id, user)
+        # An open transient display suppresses menu rebuilds; a player who
+        # disconnected while one was open must not be restored with no menu.
+        game.clear_transient_display(player)
         if was_bot:
             game.broadcast_l("player-took-over", player=user.username)
             game.broadcast_sound("join.ogg")
@@ -2665,13 +2727,19 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
         table = self._tables.find_user_table(username)
         if table and table.game:
             player = table.game.get_player_by_id(user.uuid)
-            if player:
-                table.game.handle_event(player, packet)
-                # Check if player left the game (user replaced by bot or removed)
-                game_user = table.game._users.get(user.uuid)
-                if game_user is not user:
-                    table.remove_member(username)
-                    self._show_main_menu(user, reset_history=True)
+            if not player:
+                # The table still lists the user but the game no longer has
+                # their player. Drop the stale membership and restore the main
+                # menu instead of silently dropping every selection.
+                self._drop_table_membership(table, username)
+                self._show_main_menu(user, reset_history=True)
+                return
+            table.game.handle_event(player, packet)
+            # Check if player left the game (user replaced by bot or removed)
+            game_user = table.game._users.get(user.uuid)
+            if game_user is not user:
+                table.remove_member(username)
+                self._show_main_menu(user, reset_history=True)
             return
 
         if not self._selection_allowed_for_current_menu(user, current_menu, selection_id):
@@ -3447,7 +3515,9 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
             game_type: Game type identifier.
         """
         game = table.game
-        if not game:
+        if not game or game.status == GameStatus.FINISHED or game._destroyed:
+            # Finished games cannot show a menu to a new member; send them
+            # back to the list instead of seating them in an empty game.
             user.speak_l("table-not-exists")
             self._show_tables_menu(user, game_type)
             return
@@ -3664,6 +3734,10 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
         game.rebuild_runtime_state()
         table.game = game
         game._table = table  # Enable game to call table.destroy()
+
+        # A saved finished game must not come back as a joinable table.
+        if game.status == GameStatus.FINISHED:
+            table.status = GameStatus.FINISHED
 
         # Update host to the restorer
         game.host = user.username

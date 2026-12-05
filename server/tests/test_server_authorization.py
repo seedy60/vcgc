@@ -86,7 +86,10 @@ async def test_authorize_registers_and_waits_for_approval(monkeypatch, server):
         authenticate_result=AuthResult.USER_NOT_FOUND, register_result=True, user_record=record
     )
     server._auth = auth
-    server._tables = SimpleNamespace(find_user_table=lambda username: None)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: None,
+        get_all_tables=lambda: [],
+    )
 
     notifications = []
     server._notify_admins = lambda message_id, sound: notifications.append((message_id, sound))
@@ -136,7 +139,10 @@ async def test_authorize_existing_admin_announces(monkeypatch, server):
     )
     auth = DummyAuth(authenticate_result=AuthResult.SUCCESS, user_record=record)
     server._auth = auth
-    server._tables = SimpleNamespace(find_user_table=lambda username: None)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: None,
+        get_all_tables=lambda: [],
+    )
 
     broadcasts = []
     server._broadcast_presence_l = lambda msg, player, sound: broadcasts.append(
@@ -304,7 +310,10 @@ async def test_authorize_handoffs_existing_session(monkeypatch, server):
     )
     auth = DummyAuth(user_record=record)
     server._auth = auth
-    server._tables = SimpleNamespace(find_user_table=lambda username: None)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: None,
+        get_all_tables=lambda: [],
+    )
 
     async def fake_send_game_list(client):
         fake_send_game_list.calls.append(client.username)
@@ -344,7 +353,10 @@ async def test_reauthorize_on_same_client_does_not_hand_off_to_itself(monkeypatc
     )
     auth = DummyAuth(user_record=record)
     server._auth = auth
-    server._tables = SimpleNamespace(find_user_table=lambda username: None)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: None,
+        get_all_tables=lambda: [],
+    )
 
     async def fake_send_game_list(client):
         return None
@@ -397,6 +409,8 @@ async def test_authorize_rejoin_replays_transcript(monkeypatch, server):
 
     class DummyGame:
         def __init__(self):
+            self.status = "playing"
+            self._destroyed = False
             self.player = Player(id="uuid-player", name="player", is_bot=True)
             self.players = [self.player]
             self.broadcasts = []
@@ -404,6 +418,9 @@ async def test_authorize_rejoin_replays_transcript(monkeypatch, server):
             self.menus_rebuilt = 0
             self.player_menu_rebuilt = 0
             self.transcript = [{"text": "Bot played card", "buffer": "table"}]
+
+        def clear_transient_display(self, player):
+            pass
 
         def to_json(self):
             return "{}"
@@ -538,7 +555,10 @@ async def test_refresh_session_success(server):
 
     server._auth = RefreshAuth(user_record=record)
     server._db = SimpleNamespace(get_user_count=lambda: 1)
-    server._tables = SimpleNamespace(find_user_table=lambda username: None)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: None,
+        get_all_tables=lambda: [],
+    )
 
     sent_game_list = []
 

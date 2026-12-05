@@ -2449,7 +2449,15 @@ class MainWindow(wx.Frame):
             self.current_menu_state = new_menu_state
             return False
         if self.current_menu_state == new_menu_state:
-            return True
+            # The remembered state matches, but the list itself can be empty or
+            # out of sync (e.g. after the UI was cleared). Skipping the update
+            # then leaves the user without a visible menu, so only trust the
+            # cached state when the list already shows the same items.
+            current_items = [
+                self.menu_list.GetString(index) for index in range(self.menu_list.GetCount())
+            ]
+            if current_items == menu_data["items"]:
+                return True
         self.current_menu_state = new_menu_state
         return False
 

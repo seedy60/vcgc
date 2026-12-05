@@ -9,6 +9,7 @@ import pytest
 
 from server.core.server import Server
 from server.core.users.base import TrustLevel
+from server.game_utils.game_status import GameStatus
 
 
 class DummyUser:
@@ -43,6 +44,7 @@ class DummyGame:
         self.broadcasts: list[tuple[str, dict]] = []
         self.sounds: list[str] = []
         self._users = {}
+        self._destroyed = False
 
     def get_max_players(self):
         return self.max_players
@@ -77,6 +79,7 @@ class DummyTable:
         self.members = []
         self.game = game or DummyGame()
         self.host = host
+        self.status = "waiting"
 
     def add_member(self, username, user, as_spectator=False):
         self.members.append(SimpleNamespace(username=username, is_spectator=as_spectator))
@@ -141,11 +144,12 @@ class StubGameClass:
 
 
 class StubGameInstance:
-    def __init__(self, players):
+    def __init__(self, players, status=GameStatus.WAITING):
         self.players = players
         self._users = {}
         self.broadcasts: list[tuple[str, dict]] = []
         self.host = None
+        self.status = status
 
     def rebuild_runtime_state(self):
         return None
@@ -167,6 +171,15 @@ class StubGameInstance:
 
     def broadcast_l(self, message_id, **kwargs):
         self.broadcasts.append((message_id, kwargs))
+
+
+class FinishedStubGameClass:
+    """Restores a saved game that was already finished."""
+
+    @staticmethod
+    def from_json(game_json):
+        players = [SimpleNamespace(id="p-alice", name="alice", is_bot=False)]
+        return StubGameInstance(players, status=GameStatus.FINISHED)
 
 
 def test_handle_active_tables_selection_missing_table_speaks(server):
@@ -338,3 +351,35 @@ def test_restore_saved_table_success(server, monkeypatch):
     assert server._user_states["alice"]["menu"] == "in_game"
     # bot user should be attached via Bot recreation (is_bot True path)
     assert any(u.username == "bot" for u in game._users.values())
+
+
+def test_restore_saved_table_marks_finished_game_table_finished(server, monkeypatch):
+    user = DummyUser("alice")
+    server._users = {"alice": user}
+    record = SimpleNamespace(
+        id=4,
+        game_type="stub_finished",
+        members_json='[{"username": "alice", "is_bot": false}]',
+        game_json="{}",
+    )
+    server._db = DummyDB(saved=[record])
+    monkeypatch.setattr(
+        "server.core.server.get_game_class", lambda _gt: FinishedStubGameClass
+    )
+    created_tables = []
+
+    class FakeTables:
+        def create_table(self, game_type, host, host_user):
+            tbl = DummyTable(table_id="restored-finished", game=StubGameInstance([]), host=host)
+            created_tables.append(tbl)
+            return tbl
+
+        def find_user_table(self, username):
+            return None
+
+    server._tables = FakeTables()  # type: ignore[assignment]
+
+    asyncio.run(server._restore_saved_table(user, 4))
+
+    assert created_tables[0].status == GameStatus.FINISHED
+    assert server._db.deleted == [4]

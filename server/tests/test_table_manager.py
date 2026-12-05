@@ -58,6 +58,23 @@ def test_table_queries_filter_by_type_and_status():
     assert [t.table_id for t in waiting_poker] == [t1.table_id]
 
 
+def test_waiting_tables_exclude_finished_games():
+    """A finished game must not stay listed as joinable as a player table."""
+    manager, _ = _make_manager_with_server()
+    table = manager.create_table("chameleon", "host", DummyUser("host"))
+
+    class FinishedGame:
+        status = "finished"
+
+        def to_json(self) -> str:
+            return "{}"
+
+    table._game = FinishedGame()
+
+    assert manager.get_waiting_tables() == []
+    assert manager.get_waiting_tables("chameleon") == []
+
+
 def test_find_user_table_returns_owner():
     manager, _ = _make_manager_with_server()
     table = manager.create_table("poker", "host", DummyUser("host"))

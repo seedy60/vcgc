@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from server.core.server import Server
+from server.game_utils.game_status import GameStatus
 
 
 class StubTableManager:
@@ -45,12 +46,23 @@ class StubGameClass:
         return StubGame([bot_player, human_player])
 
 
+class StubFinishedGameClass(StubGameClass):
+    """Loads a game that already finished before the table status was synced."""
+
+    @staticmethod
+    def from_json(game_json):
+        bot_player = SimpleNamespace(id="bot-id", name="botty", is_bot=True)
+        human_player = SimpleNamespace(id="human-id", name="alice", is_bot=False)
+        return StubGame([bot_player, human_player], status=GameStatus.FINISHED)
+
+
 class StubGame:
-    def __init__(self, players):
+    def __init__(self, players, status=GameStatus.WAITING):
         self.players = players
         self._users = {}
         self._table = None
         self.game_type = "stub"
+        self.status = status
 
     def rebuild_runtime_state(self):
         return None
@@ -77,8 +89,11 @@ class StubGame:
 def test_load_tables_handles_missing_game_class_and_restores(monkeypatch, tmp_path):
     # Unknown game type table triggers warning path; known stub restores bots
     t_unknown = SimpleNamespace(game_json="{}", game_type="missing", game=None)
-    t_known = SimpleNamespace(game_json="{}", game_type="stub", game=None)
-    tables = [t_unknown, t_known]
+    t_known = SimpleNamespace(game_json="{}", game_type="stub", game=None, status="waiting")
+    t_finished = SimpleNamespace(
+        game_json="{}", game_type="stub_finished", game=None, status="waiting"
+    )
+    tables = [t_unknown, t_known, t_finished]
 
     srv = Server(host="127.0.0.1", port=0, db_path=tmp_path / "db.sqlite", preload_locales=True)
     stub_tables = StubTableManager()
@@ -86,8 +101,10 @@ def test_load_tables_handles_missing_game_class_and_restores(monkeypatch, tmp_pa
     srv._db = StubDB(tables)  # type: ignore[assignment]
 
     # patch GameRegistry lookups
+    classes = {"stub": StubGameClass, "stub_finished": StubFinishedGameClass}
     monkeypatch.setattr(
-        "server.core.server.get_game_class", lambda gt: StubGameClass() if gt == "stub" else None
+        "server.core.server.get_game_class",
+        lambda gt: classes[gt]() if gt in classes else None,
     )
 
     srv._load_tables()
@@ -97,4 +114,8 @@ def test_load_tables_handles_missing_game_class_and_restores(monkeypatch, tmp_pa
     # known game restored and bots attached
     assert t_known.game is not None
     assert any(u.username == "botty" for u in t_known.game._users.values())
+    # a stale saved status is repaired for finished games only
+    assert t_known.status == "waiting"
+    assert t_finished.game is not None
+    assert t_finished.status == GameStatus.FINISHED
     assert srv._db.deleted is True

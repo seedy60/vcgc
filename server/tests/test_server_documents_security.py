@@ -126,7 +126,10 @@ async def test_handle_menu_rejects_selection_not_present_in_current_menu(server,
     user.show_menu("main_menu", [MenuItem(text="Options", id="options")])
     server._users = {user.username: user}
     server._user_states[user.username] = {"menu": "main_menu"}
-    server._tables = SimpleNamespace(find_user_table=lambda username: None)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: None,
+        get_all_tables=lambda: [],
+    )
 
     called = False
 
@@ -147,7 +150,10 @@ async def test_handle_menu_allows_selection_present_in_current_menu(server, monk
     user.show_menu("main_menu", [MenuItem(text="Options", id="options")])
     server._users = {user.username: user}
     server._user_states[user.username] = {"menu": "main_menu"}
-    server._tables = SimpleNamespace(find_user_table=lambda username: None)
+    server._tables = SimpleNamespace(
+        find_user_table=lambda username: None,
+        get_all_tables=lambda: [],
+    )
 
     seen = {}
 

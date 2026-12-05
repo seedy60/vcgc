@@ -76,6 +76,23 @@ class MenuManagementMixin:
             position=position,
         )
 
+    def clear_transient_display(self, player: "Player") -> None:
+        """Close any open transient display without rebuilding the turn menu.
+
+        Menu rebuilds are suppressed while a transient display is marked open,
+        so removal paths (disconnects, player removal) must clear it even when
+        the client is gone. Otherwise the player logs back in to no menu.
+
+        Args:
+            player: Player whose transient display should be closed.
+        """
+        if player.id not in self._transient_display_state:
+            return
+        user = self.get_user(player)
+        if user:
+            user.remove_menu(TRANSIENT_DISPLAY_MENU_ID)
+        self._transient_display_state.pop(player.id, None)
+
     def _close_transient_display(
         self,
         player: "Player",
@@ -85,11 +102,9 @@ class MenuManagementMixin:
     ) -> None:
         """Close a transient display and optionally rebuild the turn menu."""
         user = self.get_user(player)
-        if user:
-            user.remove_menu(TRANSIENT_DISPLAY_MENU_ID)
-            if speak_key:
-                user.speak_l(speak_key)
-        self._transient_display_state.pop(player.id, None)
+        self.clear_transient_display(player)
+        if user and speak_key:
+            user.speak_l(speak_key)
         if rebuild_menu:
             self.rebuild_player_menu(player)
 

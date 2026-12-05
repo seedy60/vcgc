@@ -23,6 +23,7 @@ from .ageofheroes.game import AgeOfHeroesGame
 from .fivecarddraw.game import FiveCardDrawGame
 from .holdem.game import HoldemGame
 from .crazyeights.game import CrazyEightsGame
+from .chameleon.game import ChameleonGame
 
 from .snakesandladders.game import SnakesAndLaddersGame
 from .rollingballs.game import RollingBallsGame
@@ -67,6 +68,7 @@ __all__ = [
     "FiveCardDrawGame",
     "HoldemGame",
     "CrazyEightsGame",
+    "ChameleonGame",
     "SnakesAndLaddersGame",
     "RollingBallsGame",
     "SorryGame",
