@@ -1776,6 +1776,29 @@ class MainWindow(wx.Frame):
 
     # Server packet handlers
 
+    def on_refresh_session_failure(self, message: str) -> None:
+        """Forget a saved refresh token that the server rejected.
+
+        The connection answers a refresh failure with a password login on the
+        same socket, so this is not shown as an error. A successful login stores
+        a fresh token; a failed one shows the server's own login error.
+
+        Args:
+            message: Server's explanation for the rejected token.
+        """
+        LOG.debug("Server rejected the saved refresh token: %s", message)
+        self.credentials["refresh_token"] = ""
+        self.credentials["refresh_expires_at"] = None
+        if self.config_manager and self.server_id:
+            account_id = self.credentials.get("account_id")
+            if account_id:
+                self.config_manager.update_account(
+                    self.server_id,
+                    account_id,
+                    refresh_token="",
+                    refresh_expires_at=0,
+                )
+
     def on_authorize_success(self, packet):
         """Handle authorization success from server."""
         # The server can answer two login requests on one socket (a slow

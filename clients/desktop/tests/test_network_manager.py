@@ -88,6 +88,7 @@ class RecordingMainWindow(DummyMainWindow):
     def __init__(self):
         super().__init__()
         self.calls = []
+        self.refresh_failures = []
         self.connection_lost = 0
         for method in PACKET_TO_HANDLER.values():
             setattr(self, method, self._build_handler(method))
@@ -97,6 +98,9 @@ class RecordingMainWindow(DummyMainWindow):
             self.calls.append((method_name, packet.get("type")))
 
         return handler
+
+    def on_refresh_session_failure(self, message):
+        self.refresh_failures.append(message)
 
     def on_connection_lost(self):
         self.connection_lost += 1
@@ -716,7 +720,9 @@ def test_deferred_refresh_failure_falls_back_to_one_authorize(monkeypatch):
     asyncio.run(manager._connect_and_listen("wss://example", "alice", "pw"))
 
     assert [packet["type"] for packet in socket.sent] == ["refresh_session", "authorize"]
+    assert window.refresh_failures == ["Session expired."]
     assert ("on_authorize_success", "authorize_success") in window.calls
+    assert ("on_server_disconnect", "disconnect") not in window.calls
 
 
 def test_refresh_failure_keeps_pending_login_guard():

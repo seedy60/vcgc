@@ -5,12 +5,14 @@ import json
 import queue
 import threading
 import time
+import types
 
 import pytest
 from websockets.asyncio.server import serve
 
 import network_manager as nm_mod
 from network_manager import NetworkManager
+from ui.main_window import MainWindow
 
 
 class FakeWindow:
@@ -55,6 +57,8 @@ class ServerHarness:
         self.port = None
         self.connections = set()
         self.selections = queue.Queue()
+        self.auth_types = queue.Queue()
+        self.reject_refreshes = False
 
     def start(self):
         self.thread.start()
@@ -83,7 +87,20 @@ class ServerHarness:
         try:
             async for message in websocket:
                 packet = json.loads(message)
-                if packet.get("type") in {"authorize", "refresh_session"}:
+                packet_type = packet.get("type")
+                if packet_type in {"authorize", "refresh_session"}:
+                    self.auth_types.put(packet_type)
+                if packet_type == "refresh_session" and self.reject_refreshes:
+                    await websocket.send(
+                        json.dumps(
+                            {
+                                "type": "refresh_session_failure",
+                                "message": "Refresh token expired. Please log in again.",
+                            }
+                        )
+                    )
+                    continue
+                if packet_type in {"authorize", "refresh_session"}:
                     await websocket.send(
                         json.dumps(
                             {
@@ -200,6 +217,61 @@ def test_reconnect_restores_session_and_menu_selection(monkeypatch, server_harne
     )
     assert server_harness.selections.get(timeout=5) == "play"
     assert window.speaks.get(timeout=5) == "play-selected"
+    assert manager.connected is True
+
+    manager.disconnect(wait=True)
+
+
+class RecordingConfig:
+    """Record account updates made by the real MainWindow handler."""
+
+    def __init__(self):
+        self.updates = []
+
+    def update_account(self, server_id, account_id, **kwargs):
+        self.updates.append((server_id, account_id, kwargs))
+
+
+def test_rejected_refresh_falls_back_to_password_and_clears_saved_token(
+    monkeypatch, server_harness
+):
+    """A stale saved refresh token must not block the password login.
+
+    Mirrors a client whose saved token is unknown to the server (a moved or
+    replaced database) or revoked (a password reset): the refresh fails, the
+    password login on the same socket succeeds, and the rejected token is
+    forgotten instead of being retried on every login.
+    """
+    monkeypatch.setattr(nm_mod.wx, "CallAfter", lambda func, *args: func(*args))
+    monkeypatch.setattr(nm_mod, "validate_incoming", lambda packet: None)
+    monkeypatch.setattr(nm_mod, "validate_outgoing", lambda packet: None)
+    server_harness.reject_refreshes = True
+
+    window = FakeWindow()
+    window.config_manager = RecordingConfig()
+    window.credentials = {
+        "account_id": "acct-1",
+        "refresh_token": "stale-refresh-token",
+        "refresh_expires_at": 9999999999,
+    }
+    window.on_refresh_session_failure = types.MethodType(
+        MainWindow.on_refresh_session_failure, window
+    )
+    manager = NetworkManager(main_window=window)
+    window.network = manager
+    url = f"ws://127.0.0.1:{server_harness.port}"
+
+    assert manager.connect(url, "alice", "pw", "stale-refresh-token", 9999999999)
+    assert window.menus.get(timeout=5) == ("main_menu", ["play"])
+
+    assert server_harness.auth_types.get(timeout=5) == "refresh_session"
+    assert server_harness.auth_types.get(timeout=5) == "authorize"
+    assert window.credentials["refresh_token"] == ""
+    assert window.credentials["refresh_expires_at"] is None
+    assert window.config_manager.updates == [
+        ("srv-test", "acct-1", {"refresh_token": "", "refresh_expires_at": 0})
+    ]
+    assert manager.refresh_token == "refresh-1"
     assert manager.connected is True
 
     manager.disconnect(wait=True)

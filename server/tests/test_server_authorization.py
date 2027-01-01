@@ -650,7 +650,8 @@ async def test_refresh_session_success(server):
 
 
 @pytest.mark.asyncio
-async def test_refresh_session_failure_disconnects(server):
+async def test_refresh_session_failure_keeps_connection_open(server):
+    """A rejected refresh token must leave the socket usable for a password login."""
     class RefreshAuth(DummyAuth):
         def refresh_session(self, refresh_token, access_ttl_seconds, refresh_ttl_seconds):
             return None
@@ -662,8 +663,9 @@ async def test_refresh_session_failure_disconnects(server):
         client, {"refresh_token": "refresh-token", "username": "alice"}
     )
 
-    assert any(p.get("type") == "refresh_session_failure" for p in client.sent)
-    assert any(p.get("type") == "disconnect" for p in client.sent)
+    assert [p.get("type") for p in client.sent] == ["refresh_session_failure"]
+    assert not client.authenticated
+    assert not client.closed
 
 
 @pytest.mark.asyncio

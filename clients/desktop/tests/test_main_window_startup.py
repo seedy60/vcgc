@@ -389,6 +389,42 @@ def test_on_close_disconnects_before_exit(monkeypatch):
     assert event.skipped is True
 
 
+def test_refresh_session_failure_clears_stale_saved_token(monkeypatch, stub_call_later):
+    """A rejected refresh token is removed from memory and from the saved account."""
+    window = make_window_stub(monkeypatch, should_connect=True)
+    updates = []
+    window.config_manager.update_account = (
+        lambda server_id, account_id, **kwargs: updates.append(
+            (server_id, account_id, kwargs)
+        )
+    )
+    window.credentials.update(
+        {
+            "account_id": "acct-1",
+            "refresh_token": "stale-token",
+            "refresh_expires_at": 9999999999,
+        }
+    )
+
+    window.on_refresh_session_failure("Refresh token expired. Please log in again.")
+
+    assert window.credentials["refresh_token"] == ""
+    assert window.credentials["refresh_expires_at"] is None
+    assert updates == [
+        ("srv-1", "acct-1", {"refresh_token": "", "refresh_expires_at": 0})
+    ]
+    assert window._show_connection_error_calls == []
+
+    window._auto_connect()
+    assert window.network.calls[-1] == (
+        "wss://demo.example:443",
+        "alice",
+        "secret",
+        "",
+        None,
+    )
+
+
 def test_on_authorize_success_resets_menu_cache(monkeypatch):
     window = make_window_stub(monkeypatch, should_connect=True)
     window.connected = False

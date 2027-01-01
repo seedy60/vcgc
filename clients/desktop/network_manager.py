@@ -763,7 +763,7 @@ class NetworkManager:
         self.refresh_token = None
         self.refresh_expires_at = None
         message = packet.get("message", "Session expired. Please log in again.")
-        wx.CallAfter(self.main_window.add_history, message, "activity")
+        self.main_window.on_refresh_session_failure(message)
 
 
 _PACKET_DISPATCH = {

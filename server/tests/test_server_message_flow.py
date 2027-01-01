@@ -288,7 +288,7 @@ async def test_on_client_message_ignores_replaced_connection(make_server):
 
 
 @pytest.mark.asyncio
-async def test_handle_refresh_session_failure_sends_disconnect(make_server):
+async def test_handle_refresh_session_failure_keeps_connection_open(make_server):
     srv = make_server()
     client = DummyClient()
     packet = {"type": "refresh_session", "refresh_token": "bad"}
@@ -296,8 +296,38 @@ async def test_handle_refresh_session_failure_sends_disconnect(make_server):
     await srv._handle_refresh_session(client, packet)
 
     types = [p.get("type") for p in client.sent]
-    assert "refresh_session_failure" in types
-    assert "disconnect" in types
+    assert types == ["refresh_session_failure"]
+
+
+@pytest.mark.asyncio
+async def test_refresh_failure_allows_password_login_on_same_socket(make_server):
+    """After a rejected refresh token, the password login on that socket succeeds."""
+    srv = make_server()
+    client = DummyClient()
+    srv._auth.users["alice"] = SimpleNamespace(
+        uuid="uuid-alice",
+        locale="en",
+        trust_level=TrustLevel.USER,
+        approved=True,
+        preferences_json="{}",
+        fluent_languages=[],
+    )
+
+    await srv._on_client_message(
+        client,
+        {"type": "refresh_session", "refresh_token": "stale-token", "username": "alice"},
+    )
+    assert [p.get("type") for p in client.sent] == ["refresh_session_failure"]
+
+    await srv._on_client_message(
+        client, {"type": "authorize", "username": "alice", "password": "secret"}
+    )
+
+    types = [p.get("type") for p in client.sent]
+    assert "authorize_success" in types
+    assert "disconnect" not in types
+    assert client.authenticated is True
+    assert client.username == "alice"
 
 
 @pytest.mark.asyncio

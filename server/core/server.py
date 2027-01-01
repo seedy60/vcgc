@@ -2147,18 +2147,19 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
         })
 
     @staticmethod
-    async def _send_refresh_failure(client: ClientConnection, reason: str, locale: str) -> None:
-        """Send a refresh failure with a specific reason and disconnect the client."""
+    async def _send_refresh_failure(client: ClientConnection, reason: str) -> None:
+        """Report a rejected refresh token without closing the connection.
+
+        A rejected refresh token is not a failed login: the client can send a
+        password authorize on the same socket. The desktop client does that, so
+        a following disconnect would cancel it and leave the user stuck on
+        "Session expired" even when the password is correct.
+
+        Args:
+            client: Connection whose refresh attempt was rejected.
+            reason: Localized explanation sent to the client.
+        """
         await client.send({"type": "refresh_session_failure", "message": reason})
-        await client.send(
-            {
-                "type": "disconnect",
-                "reconnect": False,
-                "show_message": True,
-                "return_to_login": True,
-                "message": Localization.get(locale, "session-expired"),
-            }
-        )
 
     async def _handle_refresh_session(self, client: ClientConnection, packet: dict) -> None:
         """Refresh an access session using a refresh token."""
@@ -2178,14 +2179,14 @@ class Server(AdministrationMixin, DocumentBrowsingMixin, TranscriberRoleMixin):
         )
         if not result:
             await self._send_refresh_failure(
-                client, Localization.get(locale, "refresh-token-expired"), locale
+                client, Localization.get(locale, "refresh-token-expired")
             )
             return
 
         username, access_token, access_expires, new_refresh_token, refresh_expires = result
         if username_hint and username_hint.lower() != username.lower():
             await self._send_refresh_failure(
-                client, Localization.get(locale, "refresh-token-mismatch"), locale
+                client, Localization.get(locale, "refresh-token-mismatch")
             )
             return
 
